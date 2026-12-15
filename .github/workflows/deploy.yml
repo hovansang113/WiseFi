@@ -1,0 +1,104 @@
+name: WiseFi CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_staging:
+        description: Deploy the verified images to staging
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api_image: ${{ steps.images.outputs.api_image }}
+      teacher_image: ${{ steps.images.outputs.teacher_image }}
+      student_image: ${{ steps.images.outputs.student_image }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Publish images to GHCR
+        id: images
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/wisefi-ghcr.XXXXXX")"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+
+          publish_image() {
+            local service="$1" context="$2" dockerfile="$3" output="$4"
+            local image="ghcr.io/${GITHUB_REPOSITORY,,}-$service"
+            local metadata="$RUNNER_TEMP/wisefi-$service.json"
+            docker buildx build --platform linux/amd64 --push \
+              --file "$dockerfile" --tag "$image:$GITHUB_SHA" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --metadata-file "$metadata" "$context"
+            local digest
+            digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata")"
+            printf '%s=%s@%s\n' "$output" "$image" "$digest" >> "$GITHUB_OUTPUT"
+          }
+
+          publish_image api apps/api apps/api/Dockerfile api_image
+          publish_image web-teacher . apps/web-teacher/Dockerfile teacher_image
+          publish_image web-student . apps/web-student/Dockerfile student_image
+
+  deploy-staging:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_staging
+    needs: publish
+    runs-on: [self-hosted, linux, x64, wisefi-staging]
+    environment: staging
+    timeout-minutes: 15
+    concurrency:
+      group: wisefi-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Deploy verified images and check health
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          WISEFI_API_IMAGE: ${{ needs.publish.outputs.api_image }}
+          WISEFI_TEACHER_IMAGE: ${{ needs.publish.outputs.teacher_image }}
+          WISEFI_STUDENT_IMAGE: ${{ needs.publish.outputs.student_image }}
+        run: |
+          : "${MYSQL_PASSWORD:?Set the MYSQL_PASSWORD secret for staging}"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/wisefi-ghcr.XXXXXX")"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+
+          deploy=(docker compose --project-name wisefi-staging -f compose.yaml -f compose.staging.yaml)
+          "${deploy[@]}" config --quiet
+          "${deploy[@]}" pull
+          "${deploy[@]}" up -d --no-build --wait --wait-timeout 120
+
+          for url in http://127.0.0.1:5173/ http://127.0.0.1:5174/ http://127.0.0.1:5050/actuator/health; do
+            curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 "$url" >/dev/null
+          done

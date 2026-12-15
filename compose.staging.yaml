@@ -1,0 +1,7 @@
+services:
+  api:
+    image: "${WISEFI_API_IMAGE:?Set the published API image reference}"
+  web-teacher:
+    image: "${WISEFI_TEACHER_IMAGE:?Set the published teacher image reference}"
+  web-student:
+    image: "${WISEFI_STUDENT_IMAGE:?Set the published student image reference}"

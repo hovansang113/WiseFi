@@ -1,0 +1,55 @@
+services:
+  web-teacher:
+    build:
+      context: .
+      dockerfile: apps/web-teacher/Dockerfile
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      - api
+
+  web-student:
+    build:
+      context: .
+      dockerfile: apps/web-student/Dockerfile
+    ports:
+      - "127.0.0.1:5174:80"
+    depends_on:
+      - api
+
+  api:
+    build:
+      context: ./apps/api
+    environment:
+      SERVER_PORT: "8080"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wisefi}
+      MYSQL_USER: ${MYSQL_USER:-wisefi}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wisefi_local}
+    ports:
+      - "127.0.0.1:5050:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wisefi}
+      MYSQL_USER: ${MYSQL_USER:-wisefi}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wisefi_local}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysql --protocol=tcp -h 127.0.0.1 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
+
+volumes:
+  mysql-data:
