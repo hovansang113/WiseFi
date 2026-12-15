@@ -35,6 +35,7 @@ services:
 
   mysql:
     image: mysql:8.4
+    command: ["--log-bin-trust-function-creators=ON"]
     environment:
       MYSQL_RANDOM_ROOT_PASSWORD: "yes"
       MYSQL_DATABASE: ${MYSQL_DATABASE:-wisefi}

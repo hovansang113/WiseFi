@@ -34,7 +34,7 @@ Nếu đã clone repo, chạy từ bước tạo `.env` trong thư mục gốc. 
 | API và kết nối database | http://localhost:5050/actuator/health |
 | MySQL | 127.0.0.1:3306 |
 
-Sau khi Spring Boot khởi động, endpoint API trả về trạng thái `UP` nếu kết nối MySQL thành công. MySQL tạo database local với tên trong file `.env`. Các bảng và dữ liệu nghiệp vụ chưa được tạo ở giai đoạn thiết lập môi trường.
+Sau khi Spring Boot khởi động, endpoint API trả về trạng thái `UP` nếu kết nối MySQL thành công. MySQL tạo database local với tên trong file `.env`. Khi API khởi động, Flyway chạy migration để tạo 11 bảng nghiệp vụ và bảng lịch sử flyway_schema_history. Database ban đầu chưa có dữ liệu mẫu.
 
 - Nếu Docker báo lỗi kết nối, mở Docker Desktop và đợi Docker Engine khởi động.
 - Nếu cổng 5173, 5174 hoặc 5050 đang được dùng, dừng ứng dụng đang giữ cổng tương ứng. Nếu cổng 3306 bị chiếm, đặt `MYSQL_PORT=3307` trong `.env` để đổi cổng MySQL trên máy.
@@ -70,7 +70,11 @@ Set-Location apps/api
 .\gradlew.bat test bootJar
 ```
 
-Schema nghiệp vụ MySQL sẽ được thêm khi bắt đầu triển khai dữ liệu. Tài liệu và schema PostgreSQL tham khảo đang ở `D:\Sang\_bmad-output`.
+## Schema MySQL
+
+Các migration Flyway nằm trong [apps/api/src/main/resources/db/migration](apps/api/src/main/resources/db/migration). Database mới được tạo tự động khi API khởi động cùng MySQL. Dùng migration có phiên bản mới khi thay đổi schema. Khi dùng một database đã tạo bảng thủ công, hãy chuẩn bị migration riêng để giữ dữ liệu hiện có hoặc dùng một database sạch.
+
+MySQL trong Compose đã có cấu hình cho phép tài khoản migration tạo trigger. Khi dùng MySQL riêng có bật binary log, quản trị viên cần cấu hình log_bin_trust_function_creators=ON và cấp quyền tạo trigger, routine và bảng cho tài khoản migration trong schema WiseFi.
 
 ## CI/CD trên GitHub Actions
 

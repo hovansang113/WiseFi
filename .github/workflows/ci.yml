@@ -16,7 +16,7 @@ jobs:
       mysql:
         image: mysql:8.4
         env:
-          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_ROOT_PASSWORD: wisefi_ci_root
           MYSQL_DATABASE: wisefi
           MYSQL_USER: wisefi
           MYSQL_PASSWORD: wisefi_ci
@@ -47,6 +47,12 @@ jobs:
           java-version: "25"
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Enable schema triggers on the CI database
+        env:
+          MYSQL_CONTAINER_ID: ${{ job.services.mysql.id }}
+        run: >
+          docker exec "$MYSQL_CONTAINER_ID" sh -c
+          'mysql --user=root --password="$MYSQL_ROOT_PASSWORD" --execute="SET GLOBAL log_bin_trust_function_creators = ON"'
       - name: Set MySQL port
         env:
           DB_PORT: ${{ job.services.mysql.ports['3306'] }}
