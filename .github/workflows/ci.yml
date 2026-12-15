@@ -45,17 +45,26 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-          cache: gradle
-          cache-dependency-path: |
-            apps/api/build.gradle
-            apps/api/settings.gradle
-            apps/api/gradle/wrapper/gradle-wrapper.properties
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Set MySQL port
         env:
           DB_PORT: ${{ job.services.mysql.ports['3306'] }}
         run: printf 'MYSQL_PORT=%s\n' "$DB_PORT" >> "$GITHUB_ENV"
       - name: Test and build Spring Boot
-        run: bash ./gradlew --no-daemon test bootJar
+        run: |
+          build_log="$RUNNER_TEMP/wisefi-gradle.log"
+          if bash ./gradlew --no-daemon --console=plain test bootJar 2>&1 | tee "$build_log"; then
+            exit 0
+          else
+            build_status=$?
+          fi
+          if ! grep -Fq 'Received status code 429 from server' "$build_log"; then
+            exit "$build_status"
+          fi
+          echo "::warning::Dependency repository rate-limited Gradle. Retrying once in 60 seconds."
+          sleep 60
+          bash ./gradlew --no-daemon --console=plain test bootJar
       - name: Verify API health with MySQL
         run: |
           jars=(build/libs/*.jar)
