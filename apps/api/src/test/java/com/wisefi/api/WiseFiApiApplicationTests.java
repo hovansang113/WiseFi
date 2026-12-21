@@ -140,7 +140,11 @@ class WiseFiApiApplicationTests {
 		Instant now = Instant.now();
 
 		transactions.executeWithoutResult(transaction -> entityManager
-				.createNativeQuery("update auth_sessions set created_at = :created, expires_at = :expires where user_id = :id")
+				.createQuery("""
+						update AuthSessionEntity s
+						set s.createdAt = :created, s.expiresAt = :expires
+						where s.userId = :id
+						""")
 				.setParameter("created", now.minusSeconds(60))
 				.setParameter("expires", now.minusSeconds(1))
 				.setParameter("id", account.id())
