@@ -26,4 +26,10 @@ public class ClassroomMemberEntity {
     private UserEntity student;
 
     protected ClassroomMemberEntity() {}
+
+    public ClassroomMemberEntity(ClassroomMemberId id, ClassroomEntity classroom, UserEntity student) {
+        this.id = id;
+        this.classroom = classroom;
+        this.student = student;
+    }
 }

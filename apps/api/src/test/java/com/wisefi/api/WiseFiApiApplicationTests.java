@@ -10,6 +10,11 @@ import jakarta.persistence.PersistenceContext;
 import com.jayway.jsonpath.JsonPath;
 import com.wisefi.api.auth.RegistrationService;
 import com.wisefi.api.auth.dto.RegisterRequest;
+import com.wisefi.api.class_management.ClassroomEntity;
+import com.wisefi.api.class_management.ClassroomMemberEntity;
+import com.wisefi.api.class_management.ClassroomMemberId;
+import com.wisefi.api.class_management.ClassroomRepository;
+import com.wisefi.api.class_management.ClassroomService;
 import com.wisefi.api.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +54,12 @@ class WiseFiApiApplicationTests {
 
 	@Autowired
 	private UserRepository users;
+
+	@Autowired
+	private ClassroomRepository classrooms;
+
+	@Autowired
+	private ClassroomService classroomService;
 
 	@Autowired
 	private MockMvc mvc;
@@ -186,6 +197,69 @@ class WiseFiApiApplicationTests {
 		String teacherToken = JsonPath.read(response, "$.accessToken");
 		mvc.perform(get("/api/auth/session/teacher").header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken))
 				.andExpect(status().isNoContent());
+	}
+
+	@Test
+	void classroomSummariesAreScopedToTeacherAndCountMembersThroughHibernate() {
+		var firstTeacher = registration.register(new RegisterRequest("First Teacher", "first.teacher@example.com", PASSWORD));
+		var secondTeacher = registration.register(new RegisterRequest("Second Teacher", "second.teacher@example.com", PASSWORD));
+		var student = registration.register(new RegisterRequest("Class Student", "class.student@example.com", PASSWORD));
+		transactions.executeWithoutResult(transaction -> entityManager
+				.createQuery("update UserEntity u set u.role = 'teacher' where u.id in (:first, :second)")
+				.setParameter("first", firstTeacher.id())
+				.setParameter("second", secondTeacher.id())
+				.executeUpdate());
+
+		var firstClass = classrooms.saveAndFlush(new ClassroomEntity(firstTeacher.id(), "First class", "English",
+				"2026-2027", "Term 1", "flexible", "general", "first-class-code-hash"));
+		classrooms.saveAndFlush(new ClassroomEntity(secondTeacher.id(), "Second class", "Math",
+				"2026-2027", "Term 1", "flexible", "general", "second-class-code-hash"));
+		transactions.executeWithoutResult(transaction -> entityManager.persist(new ClassroomMemberEntity(
+				new ClassroomMemberId(firstClass.getId(), student.id()),
+				entityManager.getReference(ClassroomEntity.class, firstClass.getId()),
+				entityManager.getReference(com.wisefi.api.user.UserEntity.class, student.id()))));
+		assertThat(entityManager.createNativeQuery("select classroom_id from classroom_members").getResultList())
+				.containsExactly(firstClass.getId());
+
+		var firstSummaries = classrooms.findSummariesByTeacherId(firstTeacher.id());
+		var secondSummaries = classrooms.findSummariesByTeacherId(secondTeacher.id());
+		assertThat(firstSummaries).hasSize(1);
+		assertThat(firstSummaries.getFirst().name()).isEqualTo("First class");
+		assertThat(firstSummaries.getFirst().studentCount()).isEqualTo(1);
+		assertThat(secondSummaries).hasSize(1);
+		assertThat(secondSummaries.getFirst().name()).isEqualTo("Second class");
+		assertThat(secondSummaries.getFirst().studentCount()).isZero();
+	}
+
+	@Test
+	void teacherCanCreateClassAndReceivesAnEightCharacterCode() {
+		var teacher = registration.register(new RegisterRequest("Class Teacher", "class.teacher@example.com", PASSWORD));
+		transactions.executeWithoutResult(transaction -> entityManager
+				.createQuery("update UserEntity u set u.role = 'teacher' where u.id = :id")
+				.setParameter("id", teacher.id())
+				.executeUpdate());
+
+		var created = classroomService.create(teacher.id(), new ClassroomService.CreateClassroomDetails(
+				"English 7A", "English", "2026-2027", "Term 1", "flexible", "general"));
+
+		assertThat(created.joinCode()).matches("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}");
+		assertThat(classrooms.findSummariesByTeacherId(teacher.id()))
+				.singleElement().satisfies(summary -> assertThat(summary.name()).isEqualTo("English 7A"));
+	}
+
+	@Test
+	void studentCannotCreateClassThroughTheApi() throws Exception {
+		String email = "student.class-create@example.com";
+		registration.register(new RegisterRequest("Class Student", email, PASSWORD));
+		String studentToken = login(email);
+
+		mvc.perform(post("/api/classes")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"name":"English 7A","subjectLevel":"English","academicYear":"2026-2027","term":"Term 1","submissionRule":"flexible","defaultRubric":"general"}
+						"""))
+				.andExpect(status().isForbidden());
 	}
 
 	private String login(String email) throws Exception {

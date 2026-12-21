@@ -9,18 +9,15 @@ import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import com.wisefi.api.user.UserRepository;
 
 @Service
 public class ClassroomService {
     private static final String CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final SecureRandom RANDOM = new SecureRandom();
     private final ClassroomRepository repository;
-    private final UserRepository users;
 
-    public ClassroomService(ClassroomRepository repository, UserRepository users) {
+    public ClassroomService(ClassroomRepository repository) {
         this.repository = repository;
-        this.users = users;
     }
 
     public CreatedClassroom create(long teacherId, CreateClassroomDetails details) {
@@ -40,8 +37,7 @@ public class ClassroomService {
             String code = newCode();
             String hash = sha256(code);
             try {
-                var teacher = users.getReferenceById(teacherId);
-                var classroom = new ClassroomEntity(teacher, normalizedName,
+                var classroom = new ClassroomEntity(teacherId, normalizedName,
                         details.subjectLevel() == null ? "" : details.subjectLevel().trim(), details.academicYear().trim(),
                         details.term().trim(), details.submissionRule(), details.defaultRubric(), hash);
                 long id = repository.saveAndFlush(classroom).getId();

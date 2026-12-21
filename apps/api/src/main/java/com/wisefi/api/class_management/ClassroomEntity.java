@@ -4,15 +4,12 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
-import com.wisefi.api.user.UserEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
@@ -23,9 +20,8 @@ public class ClassroomEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "teacher_id", nullable = false)
-    private UserEntity teacher;
+    @Column(name = "teacher_id", nullable = false)
+    private Long teacherId;
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String name;
@@ -56,9 +52,9 @@ public class ClassroomEntity {
 
     protected ClassroomEntity() {}
 
-    public ClassroomEntity(UserEntity teacher, String name, String subjectLevel, String academicYear,
+    public ClassroomEntity(long teacherId, String name, String subjectLevel, String academicYear,
             String term, String submissionRule, String defaultRubric, String joinCodeHash) {
-        this.teacher = teacher;
+        this.teacherId = teacherId;
         this.name = name;
         this.subjectLevel = subjectLevel;
         this.academicYear = academicYear;
@@ -69,6 +65,7 @@ public class ClassroomEntity {
     }
 
     public Long getId() { return id; }
+    public Long getTeacherId() { return teacherId; }
     public String getName() { return name; }
     public String getSubjectLevel() { return subjectLevel; }
     public String getAcademicYear() { return academicYear; }

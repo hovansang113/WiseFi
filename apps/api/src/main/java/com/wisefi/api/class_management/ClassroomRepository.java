@@ -11,11 +11,11 @@ public interface ClassroomRepository extends JpaRepository<ClassroomEntity, Long
 
     @Query("""
             select new com.wisefi.api.class_management.ClassroomSummary(
-                c.id, c.name, count(m), c.createdAt, c.subjectLevel, c.academicYear, c.term)
+                c.id, c.name,
+                (select count(m.id.studentId) from ClassroomMemberEntity m where m.id.classroomId = c.id),
+                c.createdAt, c.subjectLevel, c.academicYear, c.term)
             from ClassroomEntity c
-            left join c.members m
-            where c.teacher.id = :teacherId
-            group by c.id, c.name, c.createdAt, c.subjectLevel, c.academicYear, c.term
+            where c.teacherId = :teacherId
             order by c.createdAt desc, c.id desc
             """)
     List<ClassroomSummary> findSummariesByTeacherId(@Param("teacherId") long teacherId);
