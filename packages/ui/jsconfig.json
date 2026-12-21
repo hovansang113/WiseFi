@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@wisefi/ui/components/*": ["./src/components/*"],
+      "@wisefi/ui/hooks/*": ["./src/hooks/*"],
+      "@wisefi/ui/lib/*": ["./src/lib/*"]
+    }
+  }
+}

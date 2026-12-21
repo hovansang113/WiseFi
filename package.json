@@ -1,16 +1,14 @@
 {
   "name": "wisefi",
   "private": true,
-  "workspaces": [
-    "apps/web-teacher",
-    "apps/web-student"
-  ],
+  "packageManager": "pnpm@10.33.3",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "dev:teacher": "npm run dev --workspace @wisefi/web-teacher",
-    "dev:student": "npm run dev --workspace @wisefi/web-student",
-    "build": "npm run build --workspaces"
+    "dev:teacher": "pnpm --filter @wisefi/web-teacher dev",
+    "dev:student": "pnpm --filter @wisefi/web-student dev",
+    "ui:add": "pnpm --filter @wisefi/ui exec shadcn add",
+    "build": "pnpm -r build"
   }
 }

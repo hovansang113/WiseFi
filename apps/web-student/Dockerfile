@@ -1,13 +1,15 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web-teacher/package.json apps/web-teacher/package.json
 COPY apps/web-student/package.json apps/web-student/package.json
-RUN npm ci
+COPY packages/ui/package.json packages/ui/package.json
+RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY apps/web-student/ apps/web-student/
-RUN npm run build --workspace @wisefi/web-student
+COPY packages/ui/ packages/ui/
+RUN pnpm --filter @wisefi/web-student build
 
 FROM nginx:stable-alpine
 COPY docker/frontend.conf /etc/nginx/conf.d/default.conf

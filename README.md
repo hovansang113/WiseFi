@@ -46,15 +46,16 @@ Sau khi Spring Boot khởi động, endpoint API trả về trạng thái `UP` n
 Từ thư mục gốc, cài phụ thuộc React và khởi động MySQL. Compose dùng cấu hình local mặc định hoặc đọc file `.env` nếu bạn tạo từ `.env.example`.
 
 ```powershell
-npm.cmd install
+npm.cmd install --global pnpm@10.33.3
+pnpm.cmd install --frozen-lockfile
 docker compose up -d --wait mysql
 ```
 
 Mở ba terminal ở thư mục gốc để chạy riêng từng ứng dụng.
 
 ```powershell
-npm.cmd run dev:teacher
-npm.cmd run dev:student
+pnpm.cmd dev:teacher
+pnpm.cmd dev:student
 # Trong terminal dành cho backend
 Set-Location apps/api
 .\gradlew.bat bootRun
@@ -62,10 +63,20 @@ Set-Location apps/api
 
 Mở `http://localhost:5173` và `http://localhost:5174` cho React. Kiểm tra API tại `http://localhost:8080/actuator/health/liveness`. Endpoint `/actuator/health` kiểm tra thêm kết nối MySQL. Nếu thay đổi thông số MySQL, hãy cấp cùng giá trị `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` và `MYSQL_PORT` cho tiến trình Spring Boot.
 
+## Component giao diện dùng chung
+
+Hai frontend dùng shadcn/ui và theme Tailwind trong `packages/ui`. Để thêm một component dùng chung, chạy từ thư mục gốc WiseFi.
+
+```powershell
+pnpm.cmd ui:add dialog
+```
+
+Import component trong app giáo viên hoặc học sinh, ví dụ `import { Button } from '@wisefi/ui/components/button'`.
+
 ## Kiểm tra build
 
 ```powershell
-npm.cmd run build
+pnpm.cmd build
 Set-Location apps/api
 .\gradlew.bat test bootJar
 ```
