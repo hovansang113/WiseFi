@@ -6,13 +6,13 @@ class AuthApiError extends Error {
   }
 }
 
-async function request(path, { body, token } = {}) {
+async function request(path, { method = 'POST', body, token } = {}) {
   const headers = new Headers({ Accept: 'application/json' })
   if (body) headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   const response = await fetch(`/api/auth/${path}`, {
-    method: 'POST',
+    method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -28,5 +28,6 @@ async function request(path, { body, token } = {}) {
 export const authApi = {
   register: (body) => request('register', { body }),
   login: (body) => request('login', { body }),
+  verifySession: (portal, token) => request(`session/${portal}`, { method: 'GET', token }),
   logout: (token) => request('logout', { token }),
 }

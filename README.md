@@ -69,7 +69,7 @@ Mở `http://localhost:5173` và `http://localhost:5174` cho React. Kiểm tra A
 
 ## Đăng nhập và đăng xuất
 
-Gửi `email` và `password` trong JSON đến `POST /api/auth/login`. Phản hồi `200` chứa `accessToken`, `tokenType` là `Bearer` và `expiresIn` tính bằng giây. Thời hạn mặc định là 24 giờ (`86400` giây), cấu hình bằng `wisefi.jwt.access-token-ttl` trong `apps/api/src/main/resources/application.properties`. Gửi access token qua header `Authorization: Bearer <accessToken>` khi gọi API được bảo vệ.
+Hai cổng gửi `email`, `password` và `portal` (`student` hoặc `teacher`) trong JSON đến `POST /api/auth/login`. Backend trả `403` nếu tài khoản hợp lệ thuộc cổng khác. Phản hồi `200` chứa `accessToken`, `tokenType` là `Bearer` và `expiresIn` tính bằng giây. Thời hạn mặc định là 24 giờ (`86400` giây), cấu hình bằng `wisefi.jwt.access-token-ttl` trong `apps/api/src/main/resources/application.properties`. Gửi access token qua header `Authorization: Bearer <accessToken>` khi gọi API được bảo vệ. Khi tải lại trang, frontend dùng `GET /api/auth/session/{portal}` để xác nhận phiên và quyền truy cập cổng.
 
 Gửi `POST /api/auth/logout` với cùng header để thu hồi phiên hiện tại. Phản hồi thành công là `204`. API trả `401` nếu bạn tiếp tục dùng token từ phiên đã thu hồi.
 
