@@ -1,0 +1,32 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="36" height="30" viewBox="0 0 36 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="WiseFi Mark">
+<path id="Vector" d="M3 8.4H7.8L13.2 21.6L17.4 13.8L19.8 17.7L14.1 27H10.2L3 8.4Z" fill="url(#paint0_linear_0_66)"/>
+<path id="Vector_2" d="M16.5 14.1H20.4L23.4 19.8L33.9 2.4L24.6 27H20.7L16.5 14.1Z" fill="url(#paint1_linear_0_66)"/>
+<path id="Vector_3" d="M17.4 6L24 8.7L17.4 11.4L10.8 8.7L17.4 6Z" fill="url(#paint2_linear_0_66)"/>
+<path id="Vector_4" d="M13.8 10.5V13.2C13.8 13.2 15.6 14.7 17.4 14.7C19.2 14.7 21 13.2 21 13.2V10.5L17.4 12L13.8 10.5Z" fill="#1873CC"/>
+<path id="Vector_5" d="M12 9.3V13.2" stroke-width="1.04" stroke-linecap="round" stroke="#1E42BA"/>
+<path id="Vector_6" d="M12 14.43C12.4308 14.43 12.78 14.0808 12.78 13.65C12.78 13.2192 12.4308 12.87 12 12.87C11.5692 12.87 11.22 13.2192 11.22 13.65C11.22 14.0808 11.5692 14.43 12 14.43Z" fill="#1E42BA"/>
+<path id="Vector_7" d="M17.4 9.36C17.7645 9.36 18.06 9.06451 18.06 8.7C18.06 8.33549 17.7645 8.04 17.4 8.04C17.0355 8.04 16.74 8.33549 16.74 8.7C16.74 9.06451 17.0355 9.36 17.4 9.36Z" fill="white"/>
+<path id="Vector_8" d="M13.2 22.8L16.2 17.4" stroke-width="0.88" stroke-linecap="round" stroke="#93E5FA"/>
+<path id="Vector_9" d="M13.2 23.7C13.6971 23.7 14.1 23.2971 14.1 22.8C14.1 22.3029 13.6971 21.9 13.2 21.9C12.7029 21.9 12.3 22.3029 12.3 22.8C12.3 23.2971 12.7029 23.7 13.2 23.7Z" fill="#93E5FA"/>
+<path id="Vector_10" d="M22.2 22.2L19.2 16.8" stroke-width="0.88" stroke-linecap="round" stroke="#A7F3D0"/>
+<path id="Vector_11" d="M19.2 17.7C19.6971 17.7 20.1 17.2971 20.1 16.8C20.1 16.3029 19.6971 15.9 19.2 15.9C18.7029 15.9 18.3 16.3029 18.3 16.8C18.3 17.2971 18.7029 17.7 19.2 17.7Z" fill="#A7F3D0"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_66" x1="2.4" y1="7.2" x2="16.2" y2="26.4" gradientUnits="userSpaceOnUse">
+<stop stop-color="#148BC3"/>
+<stop offset="0.55" stop-color="#1E42BA"/>
+<stop offset="1" stop-color="#12AACF"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_66" x1="16.8" y1="12.6" x2="33.6" y2="3" gradientUnits="userSpaceOnUse">
+<stop stop-color="#12AACF"/>
+<stop offset="0.55" stop-color="#1ABB87"/>
+<stop offset="1" stop-color="#16A34A"/>
+</linearGradient>
+<linearGradient id="paint2_linear_0_66" x1="11.4" y1="6.6" x2="24" y2="10.2" gradientUnits="userSpaceOnUse">
+<stop stop-color="#1E42BA"/>
+<stop offset="0.5" stop-color="#148BC3"/>
+<stop offset="1" stop-color="#1ABB87"/>
+</linearGradient>
+</defs>
+</svg>

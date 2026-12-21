@@ -8,6 +8,7 @@ import { WiseFiButton } from '../features/dashboard/components/wisefi-primitives
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { TeacherDashboardPage } from '../features/dashboard/pages/teacher-dashboard-page.jsx'
 import { portal } from '../features/auth/portal.js'
+import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
 
 function TeacherDashboardRoute({
   dashboard,
@@ -212,6 +213,37 @@ function TeacherWorkspace({ view }) {
     })
   }
 
+  const handleCreateClassWithApi = async (classroom) => {
+    const created = await dashboardApi.createClass(classroom)
+    const rawName = created.name?.trim() || classroom.name
+    const separator = rawName.indexOf('·')
+    const prefix = separator > 0 ? rawName.slice(0, separator).trim() : ''
+    const displayName = separator > 0 && rawName.slice(separator + 1).trim()
+      ? rawName.slice(separator + 1).trim()
+      : rawName
+    const classCode = prefix && prefix.length <= 16
+      ? prefix
+      : rawName.length <= 12 && !rawName.includes(' ')
+        ? rawName.toUpperCase()
+        : `CLS-${created.id}`
+
+    handleCreateClass({
+      id: created.id,
+      code: classCode,
+      name: displayName,
+      joinCode: created.joinCode,
+      studentCount: 0,
+      pendingReviewCount: 0,
+      activeExamCount: 0,
+      averageScore: null,
+      publishedCount: 0,
+      archived: false,
+      assignments: [],
+    })
+
+    return created
+  }
+
   return (
     <>
       {view === 'class-detail' ? (
@@ -236,7 +268,7 @@ function TeacherWorkspace({ view }) {
       <CreateClassModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreate={handleCreateClass}
+        onCreate={handleCreateClassWithApi}
       />
     </>
   )
@@ -250,9 +282,15 @@ export function App() {
           <Route path="/login" element={<LoginPage portal={portal} />} />
           <Route path="/dashboard" element={<TeacherWorkspace view="dashboard" />} />
           <Route path="/classes/:classId" element={<TeacherWorkspace view="class-detail" />} />
+          <Route path="/classes/manage" element={<TeacherClassesPage />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
   )
+}
+
+function TeacherClassesPage() {
+  const { isSignedIn } = useAuth()
+  return isSignedIn ? <ClassroomManager /> : <Navigate to="/login" replace />
 }

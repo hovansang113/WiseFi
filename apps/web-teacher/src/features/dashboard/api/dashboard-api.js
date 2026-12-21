@@ -10,7 +10,7 @@ function getAuthToken() {
   }
 }
 
-async function request(path, options = {}) {
+async function request(path, options = {}, apiRoot = '/api/teacher') {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
@@ -20,13 +20,14 @@ async function request(path, options = {}) {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     }
-    const response = await fetch(`/api/teacher/${path}`, {
+    const response = await fetch(`${apiRoot}/${path}`, {
       ...options,
       headers,
       signal: controller.signal,
     })
     if (!response.ok) {
-      const error = new Error(`HTTP ${response.status}`)
+      const body = await response.json().catch(() => null)
+      const error = new Error(body?.detail || body?.message || `HTTP ${response.status}`)
       error.status = response.status
       throw error
     }
@@ -39,4 +40,9 @@ async function request(path, options = {}) {
 export const dashboardApi = {
   getDashboard: () => request('dashboard'),
   getClassDetail: (classId) => request(`classes/${classId}`),
+  createClass: (classroom) => request('classes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(classroom),
+  }, '/api'),
 }
