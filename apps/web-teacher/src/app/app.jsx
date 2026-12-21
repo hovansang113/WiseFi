@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import { AuthProvider, DashboardPage, LoginPage } from '@wisefi/auth'
+import { AuthProvider, LoginPage, useAuth } from '@wisefi/auth'
 import { portal } from '../features/auth/portal.js'
+import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
 
 export function App() {
   return (
@@ -8,10 +9,15 @@ export function App() {
       <AuthProvider role={portal.role}>
         <Routes>
           <Route path="/login" element={<LoginPage portal={portal} />} />
-          <Route path="/dashboard" element={<DashboardPage portal={portal} />} />
+          <Route path="/dashboard" element={<TeacherClassesPage />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
   )
+}
+
+function TeacherClassesPage() {
+  const { isSignedIn } = useAuth()
+  return isSignedIn ? <ClassroomManager /> : <Navigate to="/login" replace />
 }

@@ -64,7 +64,7 @@ export function AuthProvider({ role, children }) {
   }
 
   return (
-    <AuthContext value={{ isSignedIn: Boolean(session), signIn, signOut }}>
+    <AuthContext value={{ isSignedIn: Boolean(session), token: session?.token ?? null, signIn, signOut }}>
       {checkingSession ? <p className="auth-session-loading" role="status">Đang kiểm tra phiên…</p> : children}
     </AuthContext>
   )
