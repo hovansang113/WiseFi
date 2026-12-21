@@ -21,8 +21,8 @@ public class AuthSessionService {
 		sessions.save(new AuthSessionEntity(userId, tokenHash(token), expiresAt));
 	}
 
-	public boolean isActive(String token) {
-		return sessions.isActive(tokenHash(token), Instant.now());
+	public boolean isActive(String token, String role) {
+		return sessions.isActive(tokenHash(token), role, Instant.now());
 	}
 
 	@Transactional

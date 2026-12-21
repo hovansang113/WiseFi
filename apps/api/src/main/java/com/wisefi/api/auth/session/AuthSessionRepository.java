@@ -12,9 +12,9 @@ interface AuthSessionRepository extends JpaRepository<AuthSessionEntity, Long> {
 			select count(s) > 0
 			from AuthSessionEntity s, UserEntity u
 			where s.tokenHash = :tokenHash and s.revokedAt is null and s.expiresAt > :now
-			  and u.id = s.userId and u.status = 'active'
+			  and u.id = s.userId and u.status = 'active' and u.role = :role
 			""")
-	boolean isActive(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
+	boolean isActive(@Param("tokenHash") String tokenHash, @Param("role") String role, @Param("now") Instant now);
 
 	@Modifying
 	@Query("""
