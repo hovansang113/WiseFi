@@ -1,0 +1,90 @@
+package com.wisefi.api.class_management;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.HexFormat;
+import java.util.List;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import com.wisefi.api.user.UserRepository;
+
+@Service
+public class ClassroomService {
+    private static final String CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final ClassroomRepository repository;
+    private final UserRepository users;
+
+    public ClassroomService(ClassroomRepository repository, UserRepository users) {
+        this.repository = repository;
+        this.users = users;
+    }
+
+    public CreatedClassroom create(long teacherId, CreateClassroomDetails details) {
+        String name = details == null ? null : details.name();
+        if (name == null || name.isBlank() || name.length() > 100) {
+            throw new InvalidClassNameException();
+        }
+        if (details.academicYear() == null || details.academicYear().isBlank() || details.academicYear().length() > 20
+                || details.term() == null || details.term().isBlank() || details.term().length() > 40
+                || (details.subjectLevel() != null && details.subjectLevel().length() > 100)
+                || details.submissionRule() == null || !java.util.Set.of("flexible", "one_attempt").contains(details.submissionRule())
+                || details.defaultRubric() == null || !java.util.Set.of("general", "knowledge", "skills").contains(details.defaultRubric())) {
+            throw new InvalidClassSettingsException();
+        }
+        String normalizedName = name.trim();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String code = newCode();
+            String hash = sha256(code);
+            try {
+                var teacher = users.getReferenceById(teacherId);
+                var classroom = new ClassroomEntity(teacher, normalizedName,
+                        details.subjectLevel() == null ? "" : details.subjectLevel().trim(), details.academicYear().trim(),
+                        details.term().trim(), details.submissionRule(), details.defaultRubric(), hash);
+                long id = repository.saveAndFlush(classroom).getId();
+                return new CreatedClassroom(id, normalizedName, code,
+                        classroom.getSubjectLevel(), classroom.getAcademicYear(), classroom.getTerm(),
+                        classroom.getSubmissionRule(), classroom.getDefaultRubric());
+            } catch (DataIntegrityViolationException collision) {
+                if (!repository.existsByJoinCodeHash(hash)) throw collision;
+            }
+        }
+        throw new IllegalStateException("Could not generate a unique class code");
+    }
+
+    public CreatedClassroom create(long teacherId, String name) {
+        return create(teacherId, new CreateClassroomDetails(name, "", "Unspecified", "Full year", "flexible", "general"));
+    }
+
+    public List<ClassroomSummary> listForTeacher(long teacherId) {
+        return repository.findSummariesByTeacherId(teacherId);
+    }
+
+    static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
+    }
+
+    private String newCode() {
+        StringBuilder result = new StringBuilder(8);
+        for (int i = 0; i < 8; i++) result.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
+        return result.toString();
+    }
+
+    public record CreateClassroomDetails(String name, String subjectLevel, String academicYear, String term, String submissionRule, String defaultRubric) {}
+    public record CreatedClassroom(long id, String name, String joinCode, String subjectLevel, String academicYear, String term, String submissionRule, String defaultRubric) {}
+
+    public static class InvalidClassNameException extends RuntimeException {
+        public InvalidClassNameException() { super("Class name must contain 1 to 100 characters"); }
+    }
+    public static class InvalidClassSettingsException extends RuntimeException {
+        public InvalidClassSettingsException() { super("Class settings are invalid"); }
+    }
+}
