@@ -1,3 +1,10 @@
+.auth-session-loading {
+  display: grid;
+  min-height: 100svh;
+  place-content: center;
+  color: #53637b;
+}
+
 .auth-shell,
 .auth-dashboard {
   --portal-accent: #225de8;

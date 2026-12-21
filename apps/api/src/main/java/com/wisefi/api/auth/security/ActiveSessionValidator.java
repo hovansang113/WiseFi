@@ -17,7 +17,7 @@ public class ActiveSessionValidator implements OAuth2TokenValidator<Jwt> {
 
 	@Override
 	public OAuth2TokenValidatorResult validate(Jwt jwt) {
-		if (sessions.isActive(jwt.getTokenValue())) {
+		if (sessions.isActive(jwt.getTokenValue(), jwt.getClaimAsString("role"))) {
 			return OAuth2TokenValidatorResult.success();
 		}
 		return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Access token is inactive", null));

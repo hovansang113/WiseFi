@@ -4,6 +4,9 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
 import com.jayway.jsonpath.JsonPath;
 import com.wisefi.api.auth.RegistrationService;
 import com.wisefi.api.auth.dto.RegisterRequest;
@@ -15,14 +18,15 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,8 +53,11 @@ class WiseFiApiApplicationTests {
 	@Autowired
 	private MockMvc mvc;
 
+	@PersistenceContext
+	private EntityManager entityManager;
+
 	@Autowired
-	private JdbcClient jdbc;
+	private TransactionTemplate transactions;
 
 	@DynamicPropertySource
 	static void jwtSecret(DynamicPropertyRegistry properties) {
@@ -84,8 +91,9 @@ class WiseFiApiApplicationTests {
 		String first = login("  SESSION@Example.COM  ");
 		String second = login(email);
 		assertThat(second).isNotEqualTo(first);
-		assertThat(jdbc.sql("select token_hash from auth_sessions where user_id = :id")
-				.param("id", account.id()).query(String.class).list())
+		assertThat(entityManager.createQuery(
+						"select s.tokenHash from AuthSessionEntity s where s.userId = :id", String.class)
+				.setParameter("id", account.id()).getResultList())
 				.hasSize(2)
 				.allSatisfy(hash -> assertThat(hash).matches("[0-9a-f]{64}"));
 
@@ -112,7 +120,10 @@ class WiseFiApiApplicationTests {
 				.andExpect(jsonPath("$.detail").value("Invalid email or password."));
 
 		String token = login(email);
-		jdbc.sql("update users set status = 'disabled' where id = :id").param("id", account.id()).update();
+		transactions.executeWithoutResult(transaction -> entityManager
+				.createQuery("update UserEntity u set u.status = 'disabled' where u.id = :id")
+				.setParameter("id", account.id())
+				.executeUpdate());
 		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
 						.content(loginBody(email, PASSWORD)))
 				.andExpect(status().isUnauthorized())
@@ -128,14 +139,53 @@ class WiseFiApiApplicationTests {
 		String token = login(email);
 		Instant now = Instant.now();
 
-		jdbc.sql("update auth_sessions set created_at = :created, expires_at = :expires where user_id = :id")
-				.param("created", now.minusSeconds(60))
-				.param("expires", now.minusSeconds(1))
-				.param("id", account.id())
-				.update();
+		transactions.executeWithoutResult(transaction -> entityManager
+				.createNativeQuery("update auth_sessions set created_at = :created, expires_at = :expires where user_id = :id")
+				.setParameter("created", now.minusSeconds(60))
+				.setParameter("expires", now.minusSeconds(1))
+				.setParameter("id", account.id())
+				.executeUpdate());
 
 		mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void portalLoginAndSessionVerificationRequireTheAccountsCurrentRole() throws Exception {
+		String email = "portal@example.com";
+		var account = registration.register(new RegisterRequest("Portal Account", email, PASSWORD));
+
+		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content(portalLoginBody(email, "teacher")))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.accessToken").doesNotExist());
+		assertThat(entityManager.createQuery("select count(s) from AuthSessionEntity s where s.userId = :id", Long.class)
+				.setParameter("id", account.id()).getSingleResult()).isZero();
+
+		String studentToken = login(email);
+		mvc.perform(get("/api/auth/session/teacher")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/auth/session/teacher").header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+				.andExpect(status().isForbidden());
+		mvc.perform(get("/api/auth/session/student").header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+				.andExpect(status().isNoContent());
+
+		transactions.executeWithoutResult(transaction -> entityManager
+				.createQuery("update UserEntity u set u.role = 'teacher' where u.id = :id")
+				.setParameter("id", account.id())
+				.executeUpdate());
+		mvc.perform(get("/api/auth/session/student").header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+				.andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content(portalLoginBody(email, "student")))
+				.andExpect(status().isForbidden());
+
+		String response = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content(portalLoginBody(email, "teacher")))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		String teacherToken = JsonPath.read(response, "$.accessToken");
+		mvc.perform(get("/api/auth/session/teacher").header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken))
+				.andExpect(status().isNoContent());
 	}
 
 	private String login(String email) throws Exception {
@@ -153,5 +203,11 @@ class WiseFiApiApplicationTests {
 		return """
 				{"email":"%s","password":"%s"}
 				""".formatted(email, password);
+	}
+
+	private static String portalLoginBody(String email, String portal) {
+		return """
+				{"email":"%s","password":"%s","portal":"%s"}
+				""".formatted(email, PASSWORD, portal);
 	}
 }

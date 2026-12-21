@@ -4,7 +4,9 @@ import { Button } from '@wisefi/ui/components/button'
 const fieldLabels = { fullName: 'họ và tên', email: 'email', password: 'mật khẩu' }
 
 function errorMessage(error, isRegistration) {
-  if (error.code === 'PORTAL_ROLE_MISMATCH') return 'Tài khoản này thuộc cổng WiseFi khác. Hãy đăng nhập đúng cổng.'
+  if (error.status === 403 || error.code === 'PORTAL_ROLE_MISMATCH') {
+    return 'Tài khoản này thuộc cổng WiseFi khác. Hãy đăng nhập đúng cổng.'
+  }
   if (error.status === 401) return 'Email hoặc mật khẩu chưa đúng.'
   if (error.status === 409 && isRegistration) return 'Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.'
   if (error.status === 400) {

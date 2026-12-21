@@ -6,19 +6,39 @@ const AuthContext = createContext(null)
 
 export function AuthProvider({ role, children }) {
   const storageKey = `wisefi.auth.${role}`
-  const [session, setSession] = useState(() => restoreSession(storageKey, role))
+  const [{ session, checkingSession }, setAuth] = useState(() => {
+    const restored = restoreSession(storageKey, role)
+    return { session: restored, checkingSession: Boolean(restored) }
+  })
 
   useEffect(() => {
-    if (!session) return
+    if (!checkingSession || !session) return
+    let current = true
+    authApi.verifySession(role, session.token).then(
+      () => {
+        if (current) setAuth({ session, checkingSession: false })
+      },
+      () => {
+        if (current) {
+          storeSession(storageKey, null)
+          setAuth({ session: null, checkingSession: false })
+        }
+      },
+    )
+    return () => { current = false }
+  }, [checkingSession, role, session, storageKey])
+
+  useEffect(() => {
+    if (!session || checkingSession) return
     const timeout = window.setTimeout(() => {
       storeSession(storageKey, null)
-      setSession(null)
+      setAuth({ session: null, checkingSession: false })
     }, Math.max(0, session.expiresAt - Date.now()))
     return () => window.clearTimeout(timeout)
-  }, [session, storageKey])
+  }, [checkingSession, session, storageKey])
 
   async function signIn(credentials) {
-    const { accessToken } = await authApi.login(credentials)
+    const { accessToken } = await authApi.login({ ...credentials, portal: role })
     const next = readSession(accessToken)
 
     if (!next || next.role !== role) {
@@ -29,7 +49,7 @@ export function AuthProvider({ role, children }) {
     }
 
     storeSession(storageKey, next)
-    setSession(next)
+    setAuth({ session: next, checkingSession: false })
   }
 
   async function signOut() {
@@ -40,12 +60,12 @@ export function AuthProvider({ role, children }) {
       if (error.status !== 401) throw error
     }
     storeSession(storageKey, null)
-    setSession(null)
+    setAuth({ session: null, checkingSession: false })
   }
 
   return (
     <AuthContext value={{ isSignedIn: Boolean(session), signIn, signOut }}>
-      {children}
+      {checkingSession ? <p className="auth-session-loading" role="status">Đang kiểm tra phiên…</p> : children}
     </AuthContext>
   )
 }

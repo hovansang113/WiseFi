@@ -35,6 +35,10 @@ public class LoginService {
 			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.", exception);
 		}
 
+		if (request.portal() != null && !request.portal().equals(account.role())) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account cannot access this portal.");
+		}
+
 		var token = jwt.issueAccessToken(account);
 		sessions.open(account.userId(), token.getTokenValue(), token.getExpiresAt());
 		long expiresIn = Duration.between(token.getIssuedAt(), token.getExpiresAt()).toSeconds();
