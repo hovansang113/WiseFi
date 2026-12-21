@@ -2,3 +2,4 @@ packages:
   - apps/web-teacher
   - apps/web-student
   - packages/ui
+  - packages/auth
