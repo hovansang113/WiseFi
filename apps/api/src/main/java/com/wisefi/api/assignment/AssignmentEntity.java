@@ -1,4 +1,4 @@
-package com.wisefi.api.dashboard.entity;
+package com.wisefi.api.assignment;
 
 import java.time.Instant;
 

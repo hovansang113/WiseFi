@@ -1,4 +1,4 @@
-package com.wisefi.api.dashboard.entity;
+package com.wisefi.api.attempt;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

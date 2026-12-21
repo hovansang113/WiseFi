@@ -1,4 +1,4 @@
-package com.wisefi.api.dashboard.entity;
+package com.wisefi.api.classroom;
 
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
