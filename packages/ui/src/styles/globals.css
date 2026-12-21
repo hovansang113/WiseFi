@@ -80,6 +80,29 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+
+  /* WiseFi Teacher Portal Design System tokens (from Figma) */
+  --radius-md: 12px;
+  --radius-full: 999px;
+  --color-bg-canvas: #f8fafc;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: #eef2f7;
+  --color-border-default: #e6ecf5;
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
+  --color-text-on-accent: #ffffff;
+  --color-action-teacher: #2563eb;
+  --color-action-teacher-hover: #1d4ed8;
+  --color-bg-teacher-soft: #eff6ff;
+  --color-border-teacher: #bfdbfe;
+  --color-text-teacher: #1d4ed8;
+  --color-bg-warning-soft: #fef3c7;
+  --color-text-warning: #92400e;
+  --color-bg-student-soft: #ecfdf5;
+  --color-text-student: #065f46;
+  --color-bg-danger-soft: #fef2f2;
+  --color-text-danger: #dc2626;
 }
 
 .dark {
