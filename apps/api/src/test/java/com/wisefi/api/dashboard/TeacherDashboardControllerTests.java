@@ -5,61 +5,68 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import com.wisefi.api.common.error.GlobalExceptionHandler;
+import com.wisefi.api.auth.security.SecurityConfig;
 import com.wisefi.api.dashboard.dto.ClassroomSummary;
 import com.wisefi.api.dashboard.dto.QuickStats;
 import com.wisefi.api.dashboard.dto.RecentAssignment;
 import com.wisefi.api.dashboard.dto.TeacherDashboardResponse;
 import com.wisefi.api.dashboard.dto.TeacherSummary;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import com.wisefi.api.user.UserRepository;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@WebMvcTest(TeacherDashboardController.class)
+@Import({SecurityConfig.class, TeacherDashboardControllerTests.WebSecurityTestConfig.class})
 class TeacherDashboardControllerTests {
-	private TeacherDashboardService dashboardService;
+	@TestConfiguration
+	@EnableWebSecurity
+	static class WebSecurityTestConfig {
+	}
+	@Autowired
 	private MockMvc mvc;
 
-	@BeforeEach
-	void setUp() {
-		dashboardService = mock(TeacherDashboardService.class);
-		mvc = MockMvcBuilders.standaloneSetup(new TeacherDashboardController(dashboardService))
-				.setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
-				.setControllerAdvice(new GlobalExceptionHandler())
-				.build();
-	}
+	@MockitoBean
+	private TeacherDashboardService dashboardService;
 
-	@AfterEach
-	void clearSecurityContext() {
-		SecurityContextHolder.clearContext();
-	}
+	@MockitoBean
+	private UserRepository users;
 
-	private static void authenticateAs(String subject, String role) {
-		Jwt token = Jwt.withTokenValue("test-token")
+	@MockitoBean
+	private PasswordEncoder passwordEncoder;
+
+	@MockitoBean
+	private JwtDecoder jwtDecoder;
+
+	private void stubToken(String rawToken, String subject, String role) {
+		Jwt jwt = Jwt.withTokenValue(rawToken)
 				.header("alg", "HS256")
 				.subject(subject)
 				.claim("role", role)
 				.issuedAt(Instant.now())
 				.expiresAt(Instant.now().plusSeconds(3600))
 				.build();
-		SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
+		when(jwtDecoder.decode(rawToken)).thenReturn(jwt);
 	}
 
 	@Test
 	void getDashboardReturnsTeacherSummaryClassesAndStats() throws Exception {
-		authenticateAs("7", "teacher");
+		stubToken("teacher-token", "7", "teacher");
 		var response = new TeacherDashboardResponse(
 				new TeacherSummary(7L, "Nguyen An", "an@wisefi.vn", "NA"),
 				new QuickStats(1, 34, 5, 2),
@@ -74,7 +81,8 @@ class TeacherDashboardControllerTests {
 		);
 		when(dashboardService.getDashboard(7L)).thenReturn(Optional.of(response));
 
-		mvc.perform(get("/api/teacher/dashboard"))
+		mvc.perform(get("/api/teacher/dashboard")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer teacher-token"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.teacher.fullName").value("Nguyen An"))
 				.andExpect(jsonPath("$.teacher.initials").value("NA"))
@@ -86,9 +94,10 @@ class TeacherDashboardControllerTests {
 
 	@Test
 	void getDashboardRejectsStudentRole() throws Exception {
-		authenticateAs("9", "student");
+		stubToken("student-token", "9", "student");
 
-		mvc.perform(get("/api/teacher/dashboard"))
+		mvc.perform(get("/api/teacher/dashboard")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer student-token"))
 				.andExpect(status().isForbidden());
 
 		verifyNoInteractions(dashboardService);
@@ -96,10 +105,11 @@ class TeacherDashboardControllerTests {
 
 	@Test
 	void getClassDetailReturnsNotFoundWhenMissingOrUnowned() throws Exception {
-		authenticateAs("7", "teacher");
+		stubToken("teacher-token", "7", "teacher");
 		when(dashboardService.getClassDetail(7L, 999L)).thenReturn(Optional.empty());
 
-		mvc.perform(get("/api/teacher/classes/999"))
+		mvc.perform(get("/api/teacher/classes/999")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer teacher-token"))
 				.andExpect(status().isNotFound());
 	}
 }
