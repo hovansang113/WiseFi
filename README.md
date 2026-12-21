@@ -21,11 +21,13 @@ Set-Location WiseFi
 if (-not (Test-Path -LiteralPath .env)) {
     Copy-Item -LiteralPath .env.example -Destination .env
 }
+$env:WISEFI_JWT_SECRET = node -p "require('node:crypto').randomBytes(32).toString('base64')"
 docker compose up -d --build --wait
 docker compose ps
 ```
 
 Nếu đã clone repo, chạy từ bước tạo `.env` trong thư mục gốc. Giữ file `.env` trên máy cá nhân.
+Bạn có thể lưu khóa dev vào `WISEFI_JWT_SECRET` trong `.env` để dùng lại sau lần khởi động tiếp theo. Tạo khóa mới sẽ làm các token đã phát hành hết hiệu lực.
 
 | Dịch vụ | Địa chỉ khi chạy Compose |
 | --- | --- |
@@ -45,6 +47,8 @@ Sau khi Spring Boot khởi động, endpoint API trả về trạng thái `UP` n
 
 Từ thư mục gốc, cài phụ thuộc React và khởi động MySQL. Compose dùng cấu hình local mặc định hoặc đọc file `.env` nếu bạn tạo từ `.env.example`.
 
+Spring Boot đọc cùng file `.env` khi chạy từ thư mục gốc hoặc `apps/api`. Đặt khóa Base64 ngẫu nhiên vào `WISEFI_JWT_SECRET` trong file này nếu chạy backend bằng IDE. Bạn có thể tạo khóa bằng `node -p "require('node:crypto').randomBytes(32).toString('base64')"`.
+
 ```powershell
 npm.cmd install --global pnpm@10.33.3
 pnpm.cmd install --frozen-lockfile
@@ -61,7 +65,17 @@ Set-Location apps/api
 .\gradlew.bat bootRun
 ```
 
-Mở `http://localhost:5173` và `http://localhost:5174` cho React. Kiểm tra API tại `http://localhost:8080/actuator/health/liveness`. Endpoint `/actuator/health` kiểm tra thêm kết nối MySQL. Nếu thay đổi thông số MySQL, hãy cấp cùng giá trị `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` và `MYSQL_PORT` cho tiến trình Spring Boot.
+Mở `http://localhost:5173` và `http://localhost:5174` cho React. Kiểm tra API tại `http://localhost:8080/actuator/health/liveness`. Endpoint `/actuator/health` kiểm tra thêm kết nối MySQL. Khi đổi cổng MySQL trong `.env`, cả Compose và backend local sẽ đọc giá trị mới.
+
+## Đăng nhập và đăng xuất
+
+Gửi `email` và `password` trong JSON đến `POST /api/auth/login`. Phản hồi `200` chứa `accessToken`, `tokenType` là `Bearer` và `expiresIn` tính bằng giây. Thời hạn mặc định là 24 giờ (`86400` giây), cấu hình bằng `wisefi.jwt.access-token-ttl` trong `apps/api/src/main/resources/application.properties`. Gửi access token qua header `Authorization: Bearer <accessToken>` khi gọi API được bảo vệ.
+
+Gửi `POST /api/auth/logout` với cùng header để thu hồi phiên hiện tại. Phản hồi thành công là `204`. API trả `401` nếu bạn tiếp tục dùng token từ phiên đã thu hồi.
+
+Cổng học sinh có `/login` và `/register`. Cổng giáo viên có `/login` cho tài khoản giáo viên được cấp. Hai app dùng chung form, trạng thái phiên và API client trong `packages/auth`. Phiên đăng nhập được giữ trong tab khi tải lại trang.
+
+Vite chuyển tiếp `/api` đến `http://127.0.0.1:8080` theo mặc định. Nếu frontend chạy bằng Vite và backend chạy bằng Compose, đặt `$env:WISEFI_DEV_API_ORIGIN = 'http://127.0.0.1:5050'` trước lệnh `pnpm.cmd dev:teacher` hoặc `pnpm.cmd dev:student`.
 
 ## Component giao diện dùng chung
 
@@ -91,5 +105,5 @@ MySQL trong Compose đã có cấu hình cho phép tài khoản migration tạo 
 
 - Pull request vào `main` chạy Gradle, kiểm tra kết nối MySQL và build hai frontend.
 - Push hoặc merge vào `main` chạy lại CI, sau đó publish ba image lên GHCR. Workflow ghi digest của từng image để deploy đúng bản đã xuất.
-- Để deploy staging, máy đích dùng Linux x64 chạy Docker Compose và được đăng ký làm self-hosted runner với nhãn `wisefi-staging`. Tạo GitHub Environment `staging`, đặt secret `MYSQL_PASSWORD`, rồi chạy thủ công **WiseFi CD** trên `main` với tùy chọn **deploy_staging**.
+- Để deploy staging, máy đích dùng Linux x64 chạy Docker Compose và được đăng ký làm self-hosted runner với nhãn `wisefi-staging`. Tạo GitHub Environment `staging`, đặt hai secret `MYSQL_PASSWORD` và `WISEFI_JWT_SECRET`, rồi chạy thủ công **WiseFi CD** trên `main` với tùy chọn **deploy_staging**.
 - Staging dùng Compose project `wisefi-staging` và file `compose.staging.yaml` để kéo image theo digest. Cổng 5173, 5174, 5050 và cổng MySQL trong Compose cần trống trên máy staging.
