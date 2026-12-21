@@ -25,6 +25,9 @@ public class AuthSessionEntity {
 	@Column(name = "expires_at", nullable = false)
 	private Instant expiresAt;
 
+	@Column(name = "created_at", nullable = false, insertable = false)
+	private Instant createdAt;
+
 	@Column(name = "revoked_at")
 	private Instant revokedAt;
 
