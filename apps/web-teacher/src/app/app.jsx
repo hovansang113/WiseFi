@@ -1,6 +1,246 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import { AuthProvider, DashboardPage, LoginPage } from '@wisefi/auth'
+import { useCallback, useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
+import { AuthProvider, LoginPage, useAuth } from '@wisefi/auth'
+import { dashboardApi } from '../features/dashboard/api/dashboard-api.js'
+import { CreateClassModal } from '../features/dashboard/components/create-class-modal.jsx'
+import { TeacherShell } from '../features/dashboard/components/teacher-shell.jsx'
+import { WiseFiButton } from '../features/dashboard/components/wisefi-primitives.jsx'
+import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
+import { TeacherDashboardPage } from '../features/dashboard/pages/teacher-dashboard-page.jsx'
 import { portal } from '../features/auth/portal.js'
+
+function TeacherDashboardRoute({
+  dashboard,
+  loading,
+  error,
+  onRetry,
+  loggingOut,
+  onLogout,
+  onOpenCreateClass,
+}) {
+  const navigate = useNavigate()
+  const classes = dashboard?.classes || []
+  const recentAssignments = dashboard?.recentAssignments || []
+  const pendingReviewCount = classes
+    .filter((c) => !c.archived)
+    .reduce((sum, c) => sum + (c.pendingReviewCount || 0), 0)
+
+  return (
+    <TeacherShell
+      teacher={dashboard?.teacher}
+      classes={classes}
+      selectedClass={null}
+      pendingReviewCount={pendingReviewCount}
+      activeNav="dashboard"
+      breadcrumb={
+        <>
+          <span className="font-normal text-[var(--color-text-muted)]">Giảng dạy</span>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="font-semibold text-[var(--color-text-primary)]">Lớp học</span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onSelectClass={(classId) => navigate(`/classes/${classId}`)}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      {error && !loading ? (
+        <section className="flex flex-col items-center justify-center gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-6 py-16 text-center">
+          <h2 className="text-[18px] font-semibold text-[var(--color-text-primary)]">
+            Không thể tải dữ liệu lớp học
+          </h2>
+          <p className="max-w-[440px] text-[14px] text-[var(--color-text-secondary)]">
+            Vui lòng kiểm tra kết nối máy chủ rồi thử lại.
+          </p>
+          <WiseFiButton variant="soft" onClick={onRetry}>
+            Thử lại
+          </WiseFiButton>
+        </section>
+      ) : (
+        <TeacherDashboardPage
+          teacher={dashboard?.teacher}
+          classes={classes}
+          recentAssignments={recentAssignments}
+          stats={dashboard?.stats}
+          loading={loading}
+          onOpenClass={(classId) => navigate(`/classes/${classId}`)}
+          onOpenCreateClass={onOpenCreateClass}
+          onOpenRecentTarget={(classId) => navigate(`/classes/${classId}`)}
+        />
+      )}
+    </TeacherShell>
+  )
+}
+
+function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
+  const { classId } = useParams()
+  const navigate = useNavigate()
+  const [classDetail, setClassDetail] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(true)
+
+  const classes = dashboard?.classes || []
+  const pendingReviewCount = classes
+    .filter((c) => !c.archived)
+    .reduce((sum, c) => sum + (c.pendingReviewCount || 0), 0)
+
+  useEffect(() => {
+    if (!classId || !dashboard) return undefined
+    let active = true
+    setDetailLoading(true)
+    dashboardApi
+      .getClassDetail(classId)
+      .then((data) => {
+        if (!active) return
+        setClassDetail(data)
+        setDetailLoading(false)
+      })
+      .catch(() => {
+        if (!active) return
+        setClassDetail(null)
+        setDetailLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [classId, dashboard])
+
+  const selectedClass =
+    classDetail?.classroom || classes.find((c) => String(c.id) === String(classId)) || null
+
+  return (
+    <TeacherShell
+      teacher={dashboard?.teacher}
+      classes={classes}
+      selectedClass={selectedClass}
+      pendingReviewCount={pendingReviewCount}
+      activeNav="dashboard"
+      breadcrumb={
+        <>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="cursor-pointer font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+          >
+            Lớp học
+          </button>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="font-semibold text-[var(--color-text-primary)]">
+            {selectedClass?.code || '...'}
+          </span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onSelectClass={(id) => navigate(`/classes/${id}`)}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <ClassDetailPage
+        classroom={selectedClass}
+        assignments={classDetail?.assignments || []}
+        loading={loading || detailLoading}
+        onBack={() => navigate('/dashboard')}
+      />
+    </TeacherShell>
+  )
+}
+
+function TeacherWorkspace({ view }) {
+  const { isSignedIn, signOut } = useAuth()
+  const navigate = useNavigate()
+  const [dashboard, setDashboard] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [reloadTick, setReloadTick] = useState(0)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  const handleLogout = useCallback(async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    try {
+      await signOut()
+      navigate('/login', { replace: true })
+    } catch {
+      // Keep the current session state if logout fails transiently.
+    } finally {
+      setLoggingOut(false)
+    }
+  }, [loggingOut, navigate, signOut])
+
+  useEffect(() => {
+    if (!isSignedIn) return undefined
+    let active = true
+    setLoading(true)
+    setError(false)
+    dashboardApi
+      .getDashboard()
+      .then((data) => {
+        if (!active) return
+        setDashboard(data)
+        setLoading(false)
+      })
+      .catch(async (err) => {
+        if (!active) return
+        if (err?.status === 401 || err?.status === 403) {
+          await signOut().catch(() => {})
+          navigate('/login', { replace: true })
+          return
+        }
+        setError(true)
+        setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isSignedIn, reloadTick, navigate, signOut])
+
+  if (!isSignedIn) {
+    return <Navigate replace to="/login" />
+  }
+
+  const handleCreateClass = (newClass) => {
+    setDashboard((prev) => {
+      const prevClasses = prev?.classes || []
+      return {
+        ...prev,
+        classes: [newClass, ...prevClasses],
+        stats: {
+          ...prev?.stats,
+          activeClassCount: prevClasses.filter((c) => !c.archived).length + 1,
+        },
+      }
+    })
+  }
+
+  return (
+    <>
+      {view === 'class-detail' ? (
+        <TeacherClassDetailRoute
+          dashboard={dashboard}
+          loading={loading}
+          loggingOut={loggingOut}
+          onLogout={handleLogout}
+        />
+      ) : (
+        <TeacherDashboardRoute
+          dashboard={dashboard}
+          loading={loading}
+          error={error}
+          onRetry={() => setReloadTick((n) => n + 1)}
+          loggingOut={loggingOut}
+          onLogout={handleLogout}
+          onOpenCreateClass={() => setCreateOpen(true)}
+        />
+      )}
+
+      <CreateClassModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreate={handleCreateClass}
+      />
+    </>
+  )
+}
 
 export function App() {
   return (
@@ -8,7 +248,8 @@ export function App() {
       <AuthProvider role={portal.role}>
         <Routes>
           <Route path="/login" element={<LoginPage portal={portal} />} />
-          <Route path="/dashboard" element={<DashboardPage portal={portal} />} />
+          <Route path="/dashboard" element={<TeacherWorkspace view="dashboard" />} />
+          <Route path="/classes/:classId" element={<TeacherWorkspace view="class-detail" />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </AuthProvider>
