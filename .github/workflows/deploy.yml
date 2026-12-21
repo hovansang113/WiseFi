@@ -50,6 +50,8 @@ jobs:
             local image="ghcr.io/${GITHUB_REPOSITORY,,}-$service"
             local metadata="$RUNNER_TEMP/wisefi-$service.json"
             docker buildx build --platform linux/amd64 --push \
+              --cache-from "type=gha,scope=$service" \
+              --cache-to "type=gha,scope=$service,mode=max" \
               --file "$dockerfile" --tag "$image:$GITHUB_SHA" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --metadata-file "$metadata" "$context"

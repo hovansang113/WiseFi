@@ -4,8 +4,12 @@ WORKDIR /app
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
 
+# Resolve the Gradle plugin classpath separately so source changes do not
+# invalidate this dependency layer.
+RUN chmod +x gradlew && ./gradlew --no-daemon help
+
 COPY src ./src
-RUN chmod +x gradlew && ./gradlew --no-daemon bootJar
+RUN ./gradlew --no-daemon bootJar
 
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
