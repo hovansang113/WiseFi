@@ -16,7 +16,9 @@ import com.wisefi.api.dashboard.dto.RecentAssignment;
 import com.wisefi.api.dashboard.dto.TeacherDashboardResponse;
 import com.wisefi.api.dashboard.dto.TeacherSummary;
 import com.wisefi.api.user.UserRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TeacherDashboardService {
@@ -30,6 +32,7 @@ public class TeacherDashboardService {
 		this.repository = repository;
 	}
 
+	@Transactional(readOnly = true)
 	public Optional<TeacherDashboardResponse> getDashboard(long teacherId) {
 		return users.findById(teacherId)
 				.filter(user -> "teacher".equals(user.getRole()) && "active".equals(user.getStatus()))
@@ -44,7 +47,8 @@ public class TeacherDashboardService {
 							.map(TeacherDashboardService::toClassroomSummary)
 							.toList();
 					List<RecentAssignment> recentAssignments = repository
-							.findRecentAssignmentsByTeacherId(teacherId, RECENT_ASSIGNMENTS_LIMIT).stream()
+							.findRecentAssignmentsByTeacherId(teacherId, PageRequest.of(0, RECENT_ASSIGNMENTS_LIMIT))
+							.stream()
 							.map(TeacherDashboardService::toRecentAssignment)
 							.toList();
 
@@ -57,6 +61,7 @@ public class TeacherDashboardService {
 				});
 	}
 
+	@Transactional(readOnly = true)
 	public Optional<ClassDetailResponse> getClassDetail(long teacherId, long classId) {
 		return repository.findClassroomByIdAndTeacherId(classId, teacherId)
 				.map(row -> {
@@ -73,47 +78,51 @@ public class TeacherDashboardService {
 				row.id(),
 				extractCode(row.rawName(), row.id()),
 				extractDisplayName(row.rawName()),
-				row.studentCount(),
-				row.pendingReviewCount(),
-				row.activeExamCount(),
+				Math.toIntExact(row.studentCount()),
+				Math.toIntExact(row.pendingReviewCount()),
+				Math.toIntExact(row.activeExamCount()),
 				scaleScore(row.averageScore()),
-				row.publishedCount(),
+				Math.toIntExact(row.publishedCount()),
 				false
 		);
 	}
 
 	private static RecentAssignment toRecentAssignment(RecentAssignmentRow row) {
-		String status = resolveAssignmentStatus(
-				row.mode(), row.inProgressCount(), row.pendingReviewCount(), row.submittedCount());
+		int submittedCount = Math.toIntExact(row.submittedCount());
+		int pendingReviewCount = Math.toIntExact(row.pendingReviewCount());
+		int inProgressCount = Math.toIntExact(row.inProgressCount());
+		String status = resolveAssignmentStatus(row.mode(), inProgressCount, pendingReviewCount, submittedCount);
 		return new RecentAssignment(
 				row.id(),
 				row.classroomId(),
 				extractCode(row.classroomRawName(), row.classroomId()),
 				row.title(),
 				row.mode(),
-				row.submittedCount(),
-				row.studentCount(),
-				row.pendingReviewCount(),
+				submittedCount,
+				Math.toIntExact(row.studentCount()),
+				pendingReviewCount,
 				status,
 				row.assignedAt()
 		);
 	}
 
 	private static AssignmentSummary toAssignmentSummary(AssignmentMetricsRow row, int studentCount) {
-		String status = resolveAssignmentStatus(
-				row.mode(), row.inProgressCount(), row.pendingReviewCount(), row.submittedCount());
+		int submittedCount = Math.toIntExact(row.submittedCount());
+		int pendingReviewCount = Math.toIntExact(row.pendingReviewCount());
+		int inProgressCount = Math.toIntExact(row.inProgressCount());
+		String status = resolveAssignmentStatus(row.mode(), inProgressCount, pendingReviewCount, submittedCount);
 		return new AssignmentSummary(
 				row.id(),
 				row.classroomId(),
 				row.title(),
 				row.mode(),
 				row.durationSeconds(),
-				row.submittedCount(),
+				submittedCount,
 				studentCount,
-				row.pendingReviewCount(),
-				row.readyCount(),
-				row.proctorWarningCount(),
-				row.tabLeaveCount(),
+				pendingReviewCount,
+				Math.toIntExact(row.readyCount()),
+				Math.toIntExact(row.proctorWarningCount()),
+				Math.toIntExact(row.tabLeaveCount()),
 				scaleScore(row.averageScore()),
 				status,
 				row.assignedAt()
@@ -183,7 +192,7 @@ public class TeacherDashboardService {
 		return ("" + parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
 	}
 
-	private static BigDecimal scaleScore(BigDecimal score) {
-		return score == null ? null : score.setScale(1, RoundingMode.HALF_UP);
+	private static BigDecimal scaleScore(Double score) {
+		return score == null ? null : BigDecimal.valueOf(score).setScale(1, RoundingMode.HALF_UP);
 	}
 }
