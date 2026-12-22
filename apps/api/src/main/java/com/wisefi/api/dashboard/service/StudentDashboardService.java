@@ -32,8 +32,7 @@ public class StudentDashboardService {
 
 	@Transactional(readOnly = true)
 	public Optional<StudentDashboardResponse> getDashboard(long studentId) {
-		return users.findById(studentId)
-				.filter(user -> "student".equals(user.getRole()) && "active".equals(user.getStatus()))
+		return findActiveStudent(studentId)
 				.map(user -> {
 					var student = new StudentSummary(
 							user.getId(),
@@ -62,7 +61,8 @@ public class StudentDashboardService {
 
 	@Transactional(readOnly = true)
 	public Optional<StudentClassDetailResponse> getClassDetail(long studentId, long classId) {
-		return repository.findEnrolledClassroom(studentId, classId)
+		return findActiveStudent(studentId)
+				.flatMap(student -> repository.findEnrolledClassroom(studentId, classId))
 				.map(row -> {
 					List<StudentAssignmentItem> assignments = repository
 							.findAssignmentsForStudentInClass(studentId, classId)
@@ -71,6 +71,11 @@ public class StudentDashboardService {
 							.toList();
 					return new StudentClassDetailResponse(toClassroomSummary(row, assignments), assignments);
 				});
+	}
+
+	private Optional<com.wisefi.api.user.entity.UserEntity> findActiveStudent(long studentId) {
+		return users.findById(studentId)
+				.filter(user -> "student".equals(user.getRole()) && "active".equals(user.getStatus()));
 	}
 
 	private static StudentClassroomSummary toClassroomSummary(
@@ -124,6 +129,9 @@ public class StudentDashboardService {
 	}
 
 	static String resolveStatus(String attemptStatus, String gradingStatus) {
+		if ("ready".equals(gradingStatus)) {
+			return "results_available";
+		}
 		if (attemptStatus == null || "awaiting_permission".equals(attemptStatus)) {
 			return "not_started";
 		}
@@ -131,11 +139,9 @@ public class StudentDashboardService {
 			return "in_progress";
 		}
 		if ("submitted".equals(attemptStatus) || "timed_out".equals(attemptStatus)) {
-			if ("ready".equals(gradingStatus)) {
-				return "results_available";
-			}
 			return "submitted";
 		}
-		return "not_started";
+		// Any unexpected non-null attempt status defaults to submitted (read-only) rather than not_started.
+		return "submitted";
 	}
 }

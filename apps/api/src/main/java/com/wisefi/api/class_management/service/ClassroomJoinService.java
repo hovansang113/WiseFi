@@ -13,7 +13,10 @@ import com.wisefi.api.user.entity.UserEntity;
 import com.wisefi.api.user.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class ClassroomJoinService {
@@ -22,14 +25,19 @@ public class ClassroomJoinService {
 	private final ClassroomRepository classrooms;
 	private final ClassroomMemberRepository members;
 	private final UserRepository users;
+	private final TransactionTemplate requiresNewReadOnly;
 
 	public ClassroomJoinService(
 			ClassroomRepository classrooms,
 			ClassroomMemberRepository members,
-			UserRepository users) {
+			UserRepository users,
+			PlatformTransactionManager transactionManager) {
 		this.classrooms = classrooms;
 		this.members = members;
 		this.users = users;
+		this.requiresNewReadOnly = new TransactionTemplate(transactionManager);
+		this.requiresNewReadOnly.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		this.requiresNewReadOnly.setReadOnly(true);
 	}
 
 	@Transactional
@@ -53,7 +61,7 @@ public class ClassroomJoinService {
 				));
 
 		String codeHash = ClassroomService.sha256(normalizedCode);
-		ClassroomEntity classroom = classrooms.findByJoinCodeHash(codeHash)
+		ClassroomEntity classroom = classrooms.findByJoinCodeHashForUpdate(codeHash)
 				.orElseThrow(() -> new JoinClassException(
 						JoinErrorCode.CODE_NOT_FOUND,
 						"Class join code was not found."
@@ -77,7 +85,10 @@ public class ClassroomJoinService {
 		try {
 			members.saveAndFlush(new ClassroomMemberEntity(memberId, classroom, student));
 		} catch (DataIntegrityViolationException duplicate) {
-			if (members.existsById(memberId)) {
+			boolean alreadyMember = Boolean.TRUE.equals(
+					requiresNewReadOnly.execute(status -> members.existsById(memberId))
+			);
+			if (alreadyMember) {
 				throw new JoinClassException(
 						JoinErrorCode.ALREADY_JOINED,
 						"Student has already joined this classroom."

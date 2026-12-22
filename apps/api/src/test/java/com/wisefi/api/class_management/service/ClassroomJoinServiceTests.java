@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,7 +40,9 @@ class ClassroomJoinServiceTests {
 		classrooms = mock(ClassroomRepository.class);
 		members = mock(ClassroomMemberRepository.class);
 		users = mock(UserRepository.class);
-		service = new ClassroomJoinService(classrooms, members, users);
+		PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+		when(txManager.getTransaction(any(TransactionDefinition.class))).thenReturn(new SimpleTransactionStatus());
+		service = new ClassroomJoinService(classrooms, members, users, txManager);
 	}
 
 	private static UserEntity activeStudent(long id, String fullName) {
@@ -78,7 +83,7 @@ class ClassroomJoinServiceTests {
 
 		when(users.findById(7L)).thenReturn(Optional.of(student));
 		when(users.findById(42L)).thenReturn(Optional.of(owner));
-		when(classrooms.findByJoinCodeHash(ClassroomService.sha256("K7M4P9Q2")))
+		when(classrooms.findByJoinCodeHashForUpdate(ClassroomService.sha256("K7M4P9Q2")))
 				.thenReturn(Optional.of(targetClass));
 		when(members.existsById(new ClassroomMemberId(105L, 7L))).thenReturn(false);
 
@@ -97,20 +102,20 @@ class ClassroomJoinServiceTests {
 	void rejectsBlankCode() {
 		var error = assertThrows(JoinClassException.class, () -> service.joinByCode(7L, "   "));
 		assertEquals(JoinErrorCode.EMPTY_CODE, error.errorCode());
-		verify(classrooms, never()).findByJoinCodeHash(any());
+		verify(classrooms, never()).findByJoinCodeHashForUpdate(any());
 	}
 
 	@Test
 	void rejectsInvalidFormatCode() {
 		var error = assertThrows(JoinClassException.class, () -> service.joinByCode(7L, "AB@#12"));
 		assertEquals(JoinErrorCode.INVALID_FORMAT, error.errorCode());
-		verify(classrooms, never()).findByJoinCodeHash(any());
+		verify(classrooms, never()).findByJoinCodeHashForUpdate(any());
 	}
 
 	@Test
 	void rejectsUnknownClassCode() {
 		when(users.findById(7L)).thenReturn(Optional.of(activeStudent(7L, "Ho Van Tiet")));
-		when(classrooms.findByJoinCodeHash(ClassroomService.sha256("MISSING8"))).thenReturn(Optional.empty());
+		when(classrooms.findByJoinCodeHashForUpdate(ClassroomService.sha256("MISSING8"))).thenReturn(Optional.empty());
 
 		var error = assertThrows(JoinClassException.class, () -> service.joinByCode(7L, "missing8"));
 		assertEquals(JoinErrorCode.CODE_NOT_FOUND, error.errorCode());
@@ -120,7 +125,7 @@ class ClassroomJoinServiceTests {
 	void rejectsArchivedOrLockedClassroom() {
 		var lockedClass = classroom(106L, 42L, "IELTS-F1 · IELTS Foundation", "LOCKED88", Instant.now());
 		when(users.findById(7L)).thenReturn(Optional.of(activeStudent(7L, "Ho Van Tiet")));
-		when(classrooms.findByJoinCodeHash(ClassroomService.sha256("LOCKED88")))
+		when(classrooms.findByJoinCodeHashForUpdate(ClassroomService.sha256("LOCKED88")))
 				.thenReturn(Optional.of(lockedClass));
 
 		var error = assertThrows(JoinClassException.class, () -> service.joinByCode(7L, "LOCKED88"));
@@ -132,7 +137,7 @@ class ClassroomJoinServiceTests {
 	void rejectsAlreadyJoinedClassroom() {
 		var existingClass = classroom(105L, 42L, "ENG-10A · Tiếng Anh 10", "K7M4P9Q2", null);
 		when(users.findById(7L)).thenReturn(Optional.of(activeStudent(7L, "Ho Van Tiet")));
-		when(classrooms.findByJoinCodeHash(ClassroomService.sha256("K7M4P9Q2")))
+		when(classrooms.findByJoinCodeHashForUpdate(ClassroomService.sha256("K7M4P9Q2")))
 				.thenReturn(Optional.of(existingClass));
 		when(members.existsById(new ClassroomMemberId(105L, 7L))).thenReturn(true);
 
@@ -146,7 +151,7 @@ class ClassroomJoinServiceTests {
 		var existingClass = classroom(105L, 42L, "ENG-10A · Tiếng Anh 10", "K7M4P9Q2", null);
 		var memberId = new ClassroomMemberId(105L, 7L);
 		when(users.findById(7L)).thenReturn(Optional.of(activeStudent(7L, "Ho Van Tiet")));
-		when(classrooms.findByJoinCodeHash(ClassroomService.sha256("K7M4P9Q2")))
+		when(classrooms.findByJoinCodeHashForUpdate(ClassroomService.sha256("K7M4P9Q2")))
 				.thenReturn(Optional.of(existingClass));
 		when(members.existsById(memberId)).thenReturn(false, true);
 		when(members.saveAndFlush(any(ClassroomMemberEntity.class)))

@@ -176,6 +176,14 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
     dashboard?.recentAssignments?.find((item) => String(item.id) === String(assignmentId)) ||
     null
 
+  const targetScreen = location.pathname.endsWith('/pre-exam')
+    ? 'pre-exam'
+    : location.pathname.endsWith('/editor')
+      ? 'editor'
+      : location.pathname.endsWith('/results')
+        ? 'results'
+        : 'detail'
+
   return (
     <StudentShell
       student={dashboard?.student}
@@ -201,6 +209,7 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
     >
       <AssignmentHandoffPage
         assignment={matchedAssignment}
+        targetScreen={targetScreen}
         loading={loading && !stateAssignment}
         onBackToClass={(classId) => navigate(`/classes/${classId}`)}
         onBackToDashboard={() => navigate('/dashboard')}
@@ -281,10 +290,10 @@ function StudentWorkspace() {
   }, [])
 
   const handleClassJoined = useCallback(
-    async (joinedClass) => {
+    (joinedClass) => {
       setRecentJoinedClass(joinedClass)
       setPrefilledJoinCode('')
-      await loadDashboard({ silent: true })
+      void loadDashboard({ silent: true })
     },
     [loadDashboard],
   )

@@ -51,7 +51,7 @@ export function useJoinClass({ initialCode = '', onJoined, onUnauthorized } = {}
           ...prev.filter((item) => item.id !== joined.id),
         ])
         setCode('')
-        await onJoined?.(joined)
+        Promise.resolve(onJoined?.(joined)).catch(() => {})
         return joined
       } catch (failure) {
         if (failure?.status === 401) {

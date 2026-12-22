@@ -3,6 +3,12 @@ package com.wisefi.api.class_management;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -131,6 +137,55 @@ class StudentJoinClassIntegrationTests {
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.classes.length()").value(2));
+	}
+
+	@Test
+	void concurrentJoinRequestsProduceOneCreatedAndOneConflictWithoutTransactionErrors() throws Exception {
+		var teacher = registration.register(new RegisterRequest("GV Concurrent", "teacher.race@wisefi.vn", PASSWORD));
+		var student = registration.register(new RegisterRequest("HS Concurrent", "student.race@wisefi.vn", PASSWORD));
+		transactions.executeWithoutResult(tx -> entityManager
+				.createQuery("update UserEntity u set u.role = 'teacher' where u.id = :id")
+				.setParameter("id", teacher.id())
+				.executeUpdate());
+
+		String teacherToken = login(teacher.email());
+		String studentToken = login(student.email());
+		String createdClassJson = createClass(teacherToken, "ENG-RACE · Concurrent Class");
+		String joinCode = JsonPath.read(createdClassJson, "$.joinCode");
+
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		CountDownLatch ready = new CountDownLatch(2);
+		CountDownLatch start = new CountDownLatch(1);
+		try {
+			Future<Integer> first = pool.submit(() -> {
+				ready.countDown();
+				start.await(5, TimeUnit.SECONDS);
+				return mvc.perform(post("/api/student/classes/join")
+								.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content("{\"code\":\"" + joinCode + "\"}"))
+						.andReturn().getResponse().getStatus();
+			});
+			Future<Integer> second = pool.submit(() -> {
+				ready.countDown();
+				start.await(5, TimeUnit.SECONDS);
+				return mvc.perform(post("/api/student/classes/join")
+								.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content("{\"code\":\"" + joinCode + "\"}"))
+						.andReturn().getResponse().getStatus();
+			});
+
+			ready.await(5, TimeUnit.SECONDS);
+			start.countDown();
+
+			List<Integer> statuses = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+			org.junit.jupiter.api.Assertions.assertTrue(
+					statuses.contains(201) && statuses.contains(409),
+					"Expected one 201 and one 409, got: " + statuses);
+		} finally {
+			pool.shutdownNow();
+		}
 	}
 
 	private String createClass(String teacherToken, String name) throws Exception {

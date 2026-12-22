@@ -1,8 +1,28 @@
 import { STATUS_META } from '../components/assignment-list.jsx'
 import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
 
+const SCREEN_LABELS = {
+  'pre-exam': {
+    heading: 'Thông tin bài thi trước khi làm (Pre-exam)',
+    note: 'Màn hình Pre-exam chi tiết thuộc phạm vi US-26.',
+  },
+  editor: {
+    heading: 'Không gian viết bài trực tuyến (Writing Editor)',
+    note: 'Trình soạn thảo bài viết và tự động lưu nháp thuộc phạm vi US-08.',
+  },
+  results: {
+    heading: 'Kết quả & Nhận xét chi tiết',
+    note: 'Màn hình xem điểm thành phần và nhận xét thuộc phạm vi US-15.',
+  },
+  detail: {
+    heading: 'Chi tiết bài tập đã nộp',
+    note: 'Bài nộp đang chờ chấm điểm và kiểm duyệt từ giáo viên.',
+  },
+}
+
 export function AssignmentHandoffPage({
   assignment,
+  targetScreen = 'detail',
   loading = false,
   onBackToClass,
   onBackToDashboard,
@@ -30,6 +50,7 @@ export function AssignmentHandoffPage({
   }
 
   const meta = STATUS_META[assignment.status] || STATUS_META.not_started
+  const screenInfo = SCREEN_LABELS[targetScreen] || SCREEN_LABELS.detail
   const modeLabel = assignment.mode === 'exam' ? 'Exam' : 'Practice'
   const durationLabel = assignment.durationSeconds
     ? `${Math.ceil(assignment.durationSeconds / 60)} phút`
@@ -79,9 +100,14 @@ export function AssignmentHandoffPage({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-4">
-        <p className="text-[13px] text-[var(--color-text-secondary)]">
-          Không gian làm bài và chấm điểm chi tiết sẽ nối trực tiếp tại đường dẫn bài tập này.
-        </p>
+        <div className="space-y-0.5">
+          <p className="text-[13px] font-semibold text-[var(--color-text-primary)]">
+            {screenInfo.heading}
+          </p>
+          <p className="text-[13px] text-[var(--color-text-secondary)]">
+            {screenInfo.note}
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {assignment.classroomId && (
             <WiseFiButton variant="soft" onClick={() => onBackToClass(assignment.classroomId)}>

@@ -7,10 +7,10 @@ import java.util.Optional;
 
 import com.wisefi.api.class_management.entity.ClassroomEntity;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.repository.query.Param;
 
-public interface StudentDashboardRepository extends Repository<ClassroomEntity, Long> {
+public interface StudentDashboardRepository extends JpaRepository<ClassroomEntity, Long> {
 	interface StudentClassroomRow {
 		long getId();
 
