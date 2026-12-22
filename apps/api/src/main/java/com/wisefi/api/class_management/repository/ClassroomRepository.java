@@ -1,15 +1,24 @@
 package com.wisefi.api.class_management.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import com.wisefi.api.class_management.dto.response.ClassroomSummary;
 import com.wisefi.api.class_management.entity.ClassroomEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ClassroomRepository extends JpaRepository<ClassroomEntity, Long> {
     boolean existsByJoinCodeHash(String joinCodeHash);
+
+    Optional<ClassroomEntity> findByJoinCodeHash(String joinCodeHash);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ClassroomEntity c where c.joinCodeHash = :joinCodeHash")
+    Optional<ClassroomEntity> findByJoinCodeHashForUpdate(@Param("joinCodeHash") String joinCodeHash);
 
     @Query("""
             select new com.wisefi.api.class_management.dto.response.ClassroomSummary(

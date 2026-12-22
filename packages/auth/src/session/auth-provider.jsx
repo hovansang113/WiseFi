@@ -42,7 +42,7 @@ export function AuthProvider({ role, children }) {
     const next = readSession(accessToken)
 
     if (!next || next.role !== role) {
-      if (accessToken) await authApi.logout(accessToken).catch(() => {})
+      if (accessToken) await authApi.logout(accessToken).catch(() => { })
       const error = new Error('The account does not match this portal')
       error.code = next ? 'PORTAL_ROLE_MISMATCH' : 'INVALID_SESSION'
       throw error
@@ -64,7 +64,7 @@ export function AuthProvider({ role, children }) {
   }
 
   return (
-    <AuthContext value={{ isSignedIn: Boolean(session), token: session?.token ?? null, signIn, signOut }}>
+    <AuthContext value={{ isSignedIn: Boolean(session), signIn, signOut }}>
       {checkingSession ? <p className="auth-session-loading" role="status">Đang kiểm tra phiên…</p> : children}
     </AuthContext>
   )
