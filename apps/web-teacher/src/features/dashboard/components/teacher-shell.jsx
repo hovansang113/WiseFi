@@ -51,7 +51,7 @@ export function TeacherShell({
   }, [])
 
   const classSwitcherLabel = selectedClass
-    ? `Lớp: ${selectedClass.code}`
+    ? `Lớp: ${selectedClass.displayCode}`
     : classes.length > 0
       ? `Lớp: Tất cả (${classes.length})`
       : 'Lớp: Chưa có lớp'
@@ -228,7 +228,7 @@ export function TeacherShell({
                           : 'text-[var(--color-text-primary)] hover:bg-[#f8fafc]',
                       )}
                     >
-                      <span className="truncate">{cls.code}</span>
+                      <span className="truncate">{cls.displayCode}</span>
                       {cls.pendingReviewCount > 0 && (
                         <span className="ml-2 shrink-0 rounded-full bg-[var(--color-bg-warning-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-warning)]">
                           {cls.pendingReviewCount}

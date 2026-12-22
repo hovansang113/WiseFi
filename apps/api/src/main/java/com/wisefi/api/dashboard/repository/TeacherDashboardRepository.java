@@ -18,7 +18,8 @@ public interface TeacherDashboardRepository extends JpaRepository<ClassroomEntit
 			long pendingReviewCount,
 			long activeExamCount,
 			Double averageScore,
-			long publishedCount
+			long gradedAssignmentCount,
+			Instant archivedAt
 	) {
 	}
 
@@ -32,7 +33,8 @@ public interface TeacherDashboardRepository extends JpaRepository<ClassroomEntit
 			long studentCount,
 			long submittedCount,
 			long pendingReviewCount,
-			long inProgressCount
+			long inProgressCount,
+			long readyCount
 	) {
 	}
 
@@ -77,7 +79,8 @@ public interface TeacherDashboardRepository extends JpaRepository<ClassroomEntit
 				 join AttemptEntity t on t.assignmentId = a.id
 				 join AttemptResultEntity r on r.attemptId = t.id
 				 where a.classroomId = c.id
-				   and r.gradingStatus = 'ready')
+				   and r.gradingStatus = 'ready'),
+				c.archivedAt
 			)
 			from ClassroomEntity c
 			where c.teacherId = :teacherId
@@ -109,7 +112,8 @@ public interface TeacherDashboardRepository extends JpaRepository<ClassroomEntit
 				 join AttemptEntity t on t.assignmentId = a.id
 				 join AttemptResultEntity r on r.attemptId = t.id
 				 where a.classroomId = c.id
-				   and r.gradingStatus = 'ready')
+				   and r.gradingStatus = 'ready'),
+				c.archivedAt
 			)
 			from ClassroomEntity c
 			where c.id = :classId and c.teacherId = :teacherId
@@ -136,12 +140,16 @@ public interface TeacherDashboardRepository extends JpaRepository<ClassroomEntit
 				   and t.status in ('submitted', 'timed_out')
 				   and (r.attemptId is null or r.gradingStatus in ('queued', 'processing'))),
 				(select count(t) from AttemptEntity t
-				 where t.assignmentId = a.id and t.status in ('awaiting_permission', 'in_progress'))
+				 where t.assignmentId = a.id and t.status in ('awaiting_permission', 'in_progress')),
+				(select count(t)
+				 from AttemptEntity t join AttemptResultEntity r on r.attemptId = t.id
+				 where t.assignmentId = a.id and r.gradingStatus = 'ready')
 			)
 			from AssignmentEntity a, ClassroomEntity c, ExamVersionEntity ev
 			where c.id = a.classroomId
 			  and ev.id = a.examVersionId
 			  and c.teacherId = :teacherId
+			  and c.archivedAt is null
 			order by a.assignedAt desc, a.id desc
 			""")
 	List<RecentAssignmentRow> findRecentAssignmentsByTeacherId(

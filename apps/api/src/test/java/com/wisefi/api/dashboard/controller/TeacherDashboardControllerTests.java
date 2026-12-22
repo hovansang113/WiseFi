@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.wisefi.api.auth.security.SecurityConfig;
-import com.wisefi.api.dashboard.dto.response.ClassroomSummary;
+import com.wisefi.api.dashboard.dto.response.DashboardClassroomSummary;
 import com.wisefi.api.dashboard.dto.response.QuickStats;
 import com.wisefi.api.dashboard.dto.response.RecentAssignment;
 import com.wisefi.api.dashboard.dto.response.TeacherDashboardResponse;
@@ -73,9 +73,9 @@ class TeacherDashboardControllerTests {
 				new QuickStats(1, 34, 5, 2),
 				List.of(new RecentAssignment(
 						101L, 10L, "ENG-10A", "Unit 4 Exam", "exam",
-						18, 34, 5, "pending_review", Instant.parse("2026-12-21T07:00:00Z")
+						18, 34, 5, 13, "pending_review", Instant.parse("2026-12-21T07:00:00Z")
 				)),
-				List.of(new ClassroomSummary(
+				List.of(new DashboardClassroomSummary(
 						10L, "ENG-10A", "Tiếng Anh 10A", 34, 5, 1,
 						new BigDecimal("8.2"), 2, false
 				))
@@ -89,7 +89,11 @@ class TeacherDashboardControllerTests {
 				.andExpect(jsonPath("$.teacher.initials").value("NA"))
 				.andExpect(jsonPath("$.stats.activeClassCount").value(1))
 				.andExpect(jsonPath("$.stats.pendingReviewCount").value(5))
-				.andExpect(jsonPath("$.classes[0].code").value("ENG-10A"))
+				.andExpect(jsonPath("$.stats.gradedAssignmentCount").value(2))
+				.andExpect(jsonPath("$.classes[0].displayCode").value("ENG-10A"))
+				.andExpect(jsonPath("$.classes[0].gradedAssignmentCount").value(2))
+				.andExpect(jsonPath("$.recentAssignments[0].classroomDisplayCode").value("ENG-10A"))
+				.andExpect(jsonPath("$.recentAssignments[0].readyCount").value(13))
 				.andExpect(jsonPath("$.recentAssignments[0].title").value("Unit 4 Exam"));
 	}
 

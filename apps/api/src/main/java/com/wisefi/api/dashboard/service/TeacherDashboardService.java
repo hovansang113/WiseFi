@@ -7,7 +7,7 @@ import java.util.Optional;
 
 import com.wisefi.api.dashboard.dto.response.AssignmentSummary;
 import com.wisefi.api.dashboard.dto.response.ClassDetailResponse;
-import com.wisefi.api.dashboard.dto.response.ClassroomSummary;
+import com.wisefi.api.dashboard.dto.response.DashboardClassroomSummary;
 import com.wisefi.api.dashboard.dto.response.QuickStats;
 import com.wisefi.api.dashboard.dto.response.RecentAssignment;
 import com.wisefi.api.dashboard.dto.response.TeacherDashboardResponse;
@@ -44,7 +44,7 @@ public class TeacherDashboardService {
 							user.getEmail(),
 							buildInitials(user.getFullName())
 					);
-					List<ClassroomSummary> classes = repository.findClassroomsByTeacherId(teacherId).stream()
+					List<DashboardClassroomSummary> classes = repository.findClassroomsByTeacherId(teacherId).stream()
 							.map(TeacherDashboardService::toClassroomSummary)
 							.toList();
 					List<RecentAssignment> recentAssignments = repository
@@ -53,10 +53,11 @@ public class TeacherDashboardService {
 							.map(TeacherDashboardService::toRecentAssignment)
 							.toList();
 
-					int totalStudents = classes.stream().mapToInt(ClassroomSummary::studentCount).sum();
-					int totalPending = classes.stream().mapToInt(ClassroomSummary::pendingReviewCount).sum();
-					int totalPublished = classes.stream().mapToInt(ClassroomSummary::publishedCount).sum();
-					var stats = new QuickStats(classes.size(), totalStudents, totalPending, totalPublished);
+					var activeClasses = classes.stream().filter(classroom -> !classroom.archived()).toList();
+					int totalStudents = activeClasses.stream().mapToInt(DashboardClassroomSummary::studentCount).sum();
+					int totalPending = activeClasses.stream().mapToInt(DashboardClassroomSummary::pendingReviewCount).sum();
+					int totalGraded = activeClasses.stream().mapToInt(DashboardClassroomSummary::gradedAssignmentCount).sum();
+					var stats = new QuickStats(activeClasses.size(), totalStudents, totalPending, totalGraded);
 
 					return new TeacherDashboardResponse(teacher, stats, recentAssignments, classes);
 				});
@@ -66,7 +67,7 @@ public class TeacherDashboardService {
 	public Optional<ClassDetailResponse> getClassDetail(long teacherId, long classId) {
 		return repository.findClassroomByIdAndTeacherId(classId, teacherId)
 				.map(row -> {
-					ClassroomSummary classroom = toClassroomSummary(row);
+					DashboardClassroomSummary classroom = toClassroomSummary(row);
 					List<AssignmentSummary> assignments = repository.findAssignmentsByClassroomId(classId).stream()
 							.map(assignment -> toAssignmentSummary(assignment, classroom.studentCount()))
 							.toList();
@@ -74,8 +75,8 @@ public class TeacherDashboardService {
 				});
 	}
 
-	private static ClassroomSummary toClassroomSummary(ClassroomMetricsRow row) {
-		return new ClassroomSummary(
+	private static DashboardClassroomSummary toClassroomSummary(ClassroomMetricsRow row) {
+		return new DashboardClassroomSummary(
 				row.id(),
 				extractCode(row.rawName(), row.id()),
 				extractDisplayName(row.rawName()),
@@ -83,8 +84,8 @@ public class TeacherDashboardService {
 				Math.toIntExact(row.pendingReviewCount()),
 				Math.toIntExact(row.activeExamCount()),
 				scaleScore(row.averageScore()),
-				Math.toIntExact(row.publishedCount()),
-				false
+				Math.toIntExact(row.gradedAssignmentCount()),
+				row.archivedAt() != null
 		);
 	}
 
@@ -92,7 +93,8 @@ public class TeacherDashboardService {
 		int submittedCount = Math.toIntExact(row.submittedCount());
 		int pendingReviewCount = Math.toIntExact(row.pendingReviewCount());
 		int inProgressCount = Math.toIntExact(row.inProgressCount());
-		String status = resolveAssignmentStatus(row.mode(), inProgressCount, pendingReviewCount, submittedCount);
+		int readyCount = Math.toIntExact(row.readyCount());
+		String status = resolveAssignmentStatus(row.mode(), inProgressCount, pendingReviewCount, submittedCount, readyCount);
 		return new RecentAssignment(
 				row.id(),
 				row.classroomId(),
@@ -102,6 +104,7 @@ public class TeacherDashboardService {
 				submittedCount,
 				Math.toIntExact(row.studentCount()),
 				pendingReviewCount,
+				readyCount,
 				status,
 				row.assignedAt()
 		);
@@ -111,7 +114,8 @@ public class TeacherDashboardService {
 		int submittedCount = Math.toIntExact(row.submittedCount());
 		int pendingReviewCount = Math.toIntExact(row.pendingReviewCount());
 		int inProgressCount = Math.toIntExact(row.inProgressCount());
-		String status = resolveAssignmentStatus(row.mode(), inProgressCount, pendingReviewCount, submittedCount);
+		int readyCount = Math.toIntExact(row.readyCount());
+		String status = resolveAssignmentStatus(row.mode(), inProgressCount, pendingReviewCount, submittedCount, readyCount);
 		return new AssignmentSummary(
 				row.id(),
 				row.classroomId(),
@@ -121,7 +125,7 @@ public class TeacherDashboardService {
 				submittedCount,
 				studentCount,
 				pendingReviewCount,
-				Math.toIntExact(row.readyCount()),
+				readyCount,
 				Math.toIntExact(row.proctorWarningCount()),
 				Math.toIntExact(row.tabLeaveCount()),
 				scaleScore(row.averageScore()),
@@ -130,15 +134,19 @@ public class TeacherDashboardService {
 		);
 	}
 
-	static String resolveAssignmentStatus(String mode, int inProgressCount, int pendingReviewCount, int submittedCount) {
+	static String resolveAssignmentStatus(
+			String mode, int inProgressCount, int pendingReviewCount, int submittedCount, int readyCount) {
 		if ("exam".equals(mode) && inProgressCount > 0) {
 			return "in_progress";
 		}
 		if (pendingReviewCount > 0) {
 			return "pending_review";
 		}
+		if (readyCount > 0) {
+			return "graded";
+		}
 		if (submittedCount > 0) {
-			return "published";
+			return "grading_failed";
 		}
 		return "assigned";
 	}

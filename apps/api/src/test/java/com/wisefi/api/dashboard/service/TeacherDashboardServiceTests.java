@@ -8,11 +8,12 @@ class TeacherDashboardServiceTests {
 
 	@Test
 	void resolvesAssignmentStatusesForDashboardBadges() {
-		assertEquals("in_progress", TeacherDashboardService.resolveAssignmentStatus("exam", 2, 0, 10));
-		assertEquals("pending_review", TeacherDashboardService.resolveAssignmentStatus("practice", 0, 5, 12));
-		assertEquals("pending_review", TeacherDashboardService.resolveAssignmentStatus("exam", 0, 3, 20));
-		assertEquals("published", TeacherDashboardService.resolveAssignmentStatus("practice", 0, 0, 28));
-		assertEquals("assigned", TeacherDashboardService.resolveAssignmentStatus("exam", 0, 0, 0));
+		assertEquals("in_progress", TeacherDashboardService.resolveAssignmentStatus("exam", 2, 0, 10, 10));
+		assertEquals("pending_review", TeacherDashboardService.resolveAssignmentStatus("practice", 0, 5, 12, 7));
+		assertEquals("pending_review", TeacherDashboardService.resolveAssignmentStatus("exam", 0, 3, 20, 17));
+		assertEquals("graded", TeacherDashboardService.resolveAssignmentStatus("practice", 0, 0, 28, 27));
+		assertEquals("grading_failed", TeacherDashboardService.resolveAssignmentStatus("practice", 0, 0, 28, 0));
+		assertEquals("assigned", TeacherDashboardService.resolveAssignmentStatus("exam", 0, 0, 0, 0));
 	}
 
 	@Test

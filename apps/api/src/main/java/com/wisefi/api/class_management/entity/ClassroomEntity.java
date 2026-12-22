@@ -47,6 +47,9 @@ public class ClassroomEntity {
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     @OneToMany(mappedBy = "classroom", fetch = FetchType.LAZY)
     private Set<ClassroomMemberEntity> members = new HashSet<>();
 

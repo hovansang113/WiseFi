@@ -4,13 +4,20 @@ import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
 import iconPlus from '../assets/icon-plus.svg'
 
 function formatRecentAssignmentSummary(item) {
+  const title = `${item.classroomDisplayCode} · ${item.title}`
   if (item.status === 'in_progress') {
-    return `${item.classroomCode} · ${item.title} (Đang thi · ${item.submittedCount}/${item.studentCount} nộp)`
+    return `${title} (Đang thi · ${item.submittedCount}/${item.studentCount} nộp)`
   }
   if (item.pendingReviewCount > 0) {
-    return `${item.classroomCode} · ${item.title} (${item.pendingReviewCount} chờ duyệt)`
+    return `${title} (${item.pendingReviewCount} chờ kết quả chấm)`
   }
-  return `${item.classroomCode} · ${item.title} (${item.submittedCount}/${item.studentCount} nộp)`
+  if (item.status === 'graded') {
+    return `${title} (${item.readyCount}/${item.submittedCount} đã chấm)`
+  }
+  if (item.status === 'grading_failed') {
+    return `${title} (Chấm bài thất bại)`
+  }
+  return `${title} (${item.submittedCount}/${item.studentCount} nộp)`
 }
 
 function DashboardSkeleton() {
@@ -59,7 +66,7 @@ export function TeacherDashboardPage({
     return activeClasses
   }, [activeClasses, archivedClasses, filter])
 
-  const isEmptyState = visibleClasses.length === 0 && (filter === 'empty_demo' || activeClasses.length === 0)
+  const isEmptyState = filter === 'empty_demo' || (filter === 'active' && classes.length === 0)
 
   if (loading) {
     return <DashboardSkeleton />
@@ -68,9 +75,9 @@ export function TeacherDashboardPage({
   const teacherName = teacher?.fullName || 'Giáo viên'
   const totalStudents = activeClasses.reduce((sum, c) => sum + (c.studentCount || 0), 0)
   const pendingReviewCount = activeClasses.reduce((sum, c) => sum + (c.pendingReviewCount || 0), 0)
-  const publishedCount =
-    stats?.publishedAssignmentCount ??
-    activeClasses.reduce((sum, c) => sum + (c.publishedCount || 0), 0)
+  const gradedAssignmentCount =
+    stats?.gradedAssignmentCount ??
+    activeClasses.reduce((sum, c) => sum + (c.gradedAssignmentCount || 0), 0)
 
   const recentSummaryText =
     recentAssignments.length > 0
@@ -120,9 +127,9 @@ export function TeacherDashboardPage({
             <WiseFiButton variant="primary" onClick={onOpenCreateClass}>
               + Tạo lớp mới
             </WiseFiButton>
-            {activeClasses.length > 0 && (
+            {classes.length > 0 && (
               <WiseFiButton variant="outline" onClick={() => setFilter('active')}>
-                Xem danh sách lớp ({activeClasses.length} lớp)
+                Xem danh sách lớp
               </WiseFiButton>
             )}
           </div>
@@ -142,7 +149,7 @@ export function TeacherDashboardPage({
             <div className="flex items-center justify-between rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-3">
               <div className="flex flex-col gap-1">
                 <p className="text-[13px] font-medium leading-[18px] text-[var(--color-text-secondary)]">
-                  Bài nộp chờ duyệt
+                  Bài nộp chờ kết quả chấm
                 </p>
                 <p className="text-[18px] font-semibold leading-[26px] text-[var(--color-text-warning)]">
                   {pendingReviewCount}
@@ -150,17 +157,17 @@ export function TeacherDashboardPage({
               </div>
               {pendingReviewCount > 0 && (
                 <WiseFiBadge tone="amber" className="shrink-0">
-                  Cần duyệt
+                  Chờ kết quả
                 </WiseFiBadge>
               )}
             </div>
 
             <div className="flex flex-col gap-1 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-3">
               <p className="text-[13px] font-medium leading-[18px] text-[var(--color-text-secondary)]">
-                Bài thi/bài tập đã công bố
+                Bài thi/bài tập có kết quả chấm
               </p>
               <p className="text-[18px] font-semibold leading-[26px] text-[var(--color-text-student)]">
-                {publishedCount}
+                {gradedAssignmentCount}
               </p>
             </div>
           </section>
@@ -256,9 +263,9 @@ export function TeacherDashboardPage({
                   className="flex h-[272px] cursor-pointer flex-col justify-between rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-[18px] py-4 shadow-[0px_2px_6px_0px_#0f172a0f] transition-all hover:border-[var(--color-border-teacher)] hover:shadow-[0px_6px_16px_0px_rgba(37,99,235,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-action-teacher)]"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <WiseFiBadge tone="blue">{cls.code}</WiseFiBadge>
+                    <WiseFiBadge tone="blue">{cls.displayCode}</WiseFiBadge>
                     <WiseFiBadge tone={cls.pendingReviewCount > 0 ? 'amber' : 'gray'}>
-                      {cls.pendingReviewCount} chờ duyệt
+                      {cls.pendingReviewCount} chờ kết quả chấm
                     </WiseFiBadge>
                   </div>
 
@@ -293,7 +300,7 @@ export function TeacherDashboardPage({
                   </div>
 
                   <p className="text-[13px] font-medium leading-[18px] text-[var(--color-text-secondary)]">
-                    {cls.publishedCount} bài đã công bố
+                    {cls.gradedAssignmentCount} bài có kết quả chấm
                   </p>
 
                   <div className="flex items-center gap-[10px]">

@@ -126,7 +126,7 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
           </button>
           <span className="text-[#cbd5e1]">/</span>
           <span className="font-semibold text-[var(--color-text-primary)]">
-            {selectedClass?.code || '...'}
+            {selectedClass?.displayCode || '...'}
           </span>
         </>
       }
@@ -221,7 +221,7 @@ function TeacherWorkspace({ view }) {
     const displayName = separator > 0 && rawName.slice(separator + 1).trim()
       ? rawName.slice(separator + 1).trim()
       : rawName
-    const classCode = prefix && prefix.length <= 16
+    const displayCode = prefix && prefix.length <= 16
       ? prefix
       : rawName.length <= 12 && !rawName.includes(' ')
         ? rawName.toUpperCase()
@@ -229,14 +229,14 @@ function TeacherWorkspace({ view }) {
 
     handleCreateClass({
       id: created.id,
-      code: classCode,
+      displayCode,
       name: displayName,
       joinCode: created.joinCode,
       studentCount: 0,
       pendingReviewCount: 0,
       activeExamCount: 0,
       averageScore: null,
-      publishedCount: 0,
+      gradedAssignmentCount: 0,
       archived: false,
       assignments: [],
     })

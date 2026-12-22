@@ -14,11 +14,11 @@ function getBadgeProps(assignment) {
     case 'in_progress':
       return { tone: 'red', label: 'Đang thi' }
     case 'pending_review':
-      return { tone: 'amber', label: `Chờ duyệt (${assignment.pendingReviewCount})` }
-    case 'published':
-      return { tone: 'green', label: `Đã công bố (${assignment.readyCount || assignment.submittedCount})` }
-    case 'approved':
-      return { tone: 'blue', label: `Đã duyệt (${assignment.readyCount}/${assignment.submittedCount})` }
+      return { tone: 'amber', label: `Chờ kết quả chấm (${assignment.pendingReviewCount})` }
+    case 'graded':
+      return { tone: 'green', label: `Đã chấm (${assignment.readyCount}/${assignment.submittedCount})` }
+    case 'grading_failed':
+      return { tone: 'red', label: 'Chấm bài thất bại' }
     default:
       return { tone: 'gray', label: 'Đã giao' }
   }
@@ -30,10 +30,8 @@ function getActionProps(assignment) {
       return { variant: 'soft', label: 'Xem bài nộp & Log →' }
     case 'pending_review':
       return { variant: 'primary', label: 'Chấm & Duyệt AI →' }
-    case 'published':
+    case 'graded':
       return { variant: 'outline', label: 'Xem bài nộp →' }
-    case 'approved':
-      return { variant: 'primary', label: 'Xem & Công bố →' }
     default:
       return { variant: 'soft', label: 'Chi tiết →' }
   }
@@ -47,11 +45,11 @@ function formatDescription(assignment) {
     return `Đã nộp: ${assignment.submittedCount}/${assignment.studentCount}${warnings}${leaves}`
   }
   if (assignment.status === 'pending_review') {
-    return `AI đã chấm ${assignment.submittedCount}/${assignment.submittedCount} bài · ${assignment.pendingReviewCount} bài nộp chờ giáo viên duyệt`
+    return `Đã chấm ${assignment.readyCount}/${assignment.submittedCount} bài nộp · ${assignment.pendingReviewCount} bài chờ kết quả chấm`
   }
-  if (assignment.status === 'published') {
+  if (assignment.status === 'graded') {
     const avg = assignment.averageScore != null ? `Điểm TB: ${assignment.averageScore}/10 · ` : ''
-    return `${avg}${assignment.readyCount}/${assignment.studentCount} bài nộp đã công bố`
+    return `${avg}${assignment.readyCount}/${assignment.submittedCount} bài nộp đã chấm`
   }
   return `Đã nộp: ${assignment.submittedCount}/${assignment.studentCount}`
 }
@@ -99,10 +97,10 @@ export function ClassDetailPage({
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-[26px] font-bold leading-[34px] text-[var(--color-text-primary)]">
-              {classroom.code}
+              {classroom.displayCode}
             </h1>
             {classroom.pendingReviewCount > 0 && (
-              <WiseFiBadge tone="amber">{classroom.pendingReviewCount} chờ duyệt</WiseFiBadge>
+              <WiseFiBadge tone="amber">{classroom.pendingReviewCount} chờ kết quả chấm</WiseFiBadge>
             )}
             {classroom.joinCode && (
               <WiseFiBadge tone="blue">Mã lớp: {classroom.joinCode}</WiseFiBadge>
@@ -158,7 +156,7 @@ export function ClassDetailPage({
         <div className="rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-6 py-12 text-center">
           <p className="text-[14px] font-medium text-[var(--color-text-secondary)]">
             {activeTab === 'grading'
-              ? 'Không có bài nộp nào đang chờ duyệt trong lớp này.'
+              ? 'Không có bài nộp nào đang chờ kết quả chấm trong lớp này.'
               : 'Lớp này chưa có bài thi hoặc bài tập nào.'}
           </p>
         </div>

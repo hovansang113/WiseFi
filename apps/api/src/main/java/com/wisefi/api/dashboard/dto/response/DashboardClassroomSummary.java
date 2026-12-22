@@ -2,15 +2,15 @@ package com.wisefi.api.dashboard.dto.response;
 
 import java.math.BigDecimal;
 
-public record ClassroomSummary(
+public record DashboardClassroomSummary(
 		long id,
-		String code,
+		String displayCode,
 		String name,
 		int studentCount,
 		int pendingReviewCount,
 		int activeExamCount,
 		BigDecimal averageScore,
-		int publishedCount,
+		int gradedAssignmentCount,
 		boolean archived
 ) {
 }

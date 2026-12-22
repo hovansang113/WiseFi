@@ -6,6 +6,6 @@ public record TeacherDashboardResponse(
 		TeacherSummary teacher,
 		QuickStats stats,
 		List<RecentAssignment> recentAssignments,
-		List<ClassroomSummary> classes
+		List<DashboardClassroomSummary> classes
 ) {
 }

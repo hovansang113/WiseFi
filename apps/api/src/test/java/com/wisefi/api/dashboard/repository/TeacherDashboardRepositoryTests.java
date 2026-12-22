@@ -12,6 +12,7 @@ import jakarta.persistence.PersistenceContext;
 import com.wisefi.api.dashboard.repository.TeacherDashboardRepository.AssignmentMetricsRow;
 import com.wisefi.api.dashboard.repository.TeacherDashboardRepository.ClassroomMetricsRow;
 import com.wisefi.api.dashboard.repository.TeacherDashboardRepository.RecentAssignmentRow;
+import com.wisefi.api.dashboard.service.TeacherDashboardService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TeacherDashboardRepositoryTests {
 	@Autowired
 	private TeacherDashboardRepository repository;
+
+	@Autowired
+	private TeacherDashboardService dashboardService;
 
 	@PersistenceContext
 	private EntityManager entityManager;
@@ -119,7 +123,8 @@ class TeacherDashboardRepositoryTests {
 		assertThat(emptyClass.pendingReviewCount()).isZero();
 		assertThat(emptyClass.activeExamCount()).isZero();
 		assertThat(emptyClass.averageScore()).isNull();
-		assertThat(emptyClass.publishedCount()).isZero();
+		assertThat(emptyClass.gradedAssignmentCount()).isZero();
+		assertThat(emptyClass.archivedAt()).isNull();
 
 		ClassroomMetricsRow classA = rows.get(1);
 		assertThat(classA.id()).isEqualTo(classAId);
@@ -128,7 +133,7 @@ class TeacherDashboardRepositoryTests {
 		assertThat(classA.pendingReviewCount()).isEqualTo(3);
 		assertThat(classA.activeExamCount()).isEqualTo(1);
 		assertThat(classA.averageScore()).isEqualTo(8.5);
-		assertThat(classA.publishedCount()).isEqualTo(1);
+		assertThat(classA.gradedAssignmentCount()).isEqualTo(1);
 	}
 
 	@Test
@@ -150,6 +155,30 @@ class TeacherDashboardRepositoryTests {
 		assertThat(latest.submittedCount()).isEqualTo(2);
 		assertThat(latest.pendingReviewCount()).isEqualTo(2);
 		assertThat(latest.inProgressCount()).isZero();
+		assertThat(latest.readyCount()).isZero();
+		assertThat(repository.findRecentAssignmentsByTeacherId(teacherId, PageRequest.of(0, 2)).getLast().readyCount())
+				.isEqualTo(1);
+	}
+
+	@Test
+	void archivedClassIsVisibleButExcludedFromActiveStatsAndRecentAssignments() {
+		entityManager.createQuery("update ClassroomEntity c set c.archivedAt = :archivedAt where c.id = :classId")
+				.setParameter("archivedAt", Instant.parse("2026-12-21T08:00:00Z"))
+				.setParameter("classId", classAId)
+				.executeUpdate();
+
+		var dashboard = dashboardService.getDashboard(teacherId).orElseThrow();
+		assertThat(dashboard.classes()).hasSize(2).anySatisfy(classroom -> {
+			assertThat(classroom.id()).isEqualTo(classAId);
+			assertThat(classroom.displayCode()).isEqualTo("ENG-10A");
+			assertThat(classroom.archived()).isTrue();
+		});
+		assertThat(dashboard.stats().activeClassCount()).isEqualTo(1);
+		assertThat(dashboard.stats().totalStudentCount()).isZero();
+		assertThat(dashboard.stats().pendingReviewCount()).isZero();
+		assertThat(dashboard.stats().gradedAssignmentCount()).isZero();
+		assertThat(dashboard.recentAssignments()).isEmpty();
+		assertThat(dashboardService.getClassDetail(teacherId, classAId).orElseThrow().classroom().archived()).isTrue();
 	}
 
 	@Test
