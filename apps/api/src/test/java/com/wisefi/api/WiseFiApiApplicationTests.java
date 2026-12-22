@@ -8,14 +8,14 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import com.jayway.jsonpath.JsonPath;
-import com.wisefi.api.auth.RegistrationService;
-import com.wisefi.api.auth.dto.RegisterRequest;
-import com.wisefi.api.class_management.ClassroomEntity;
-import com.wisefi.api.class_management.ClassroomMemberEntity;
-import com.wisefi.api.class_management.ClassroomMemberId;
-import com.wisefi.api.class_management.ClassroomRepository;
-import com.wisefi.api.class_management.ClassroomService;
-import com.wisefi.api.user.UserRepository;
+import com.wisefi.api.auth.dto.request.RegisterRequest;
+import com.wisefi.api.auth.service.RegistrationService;
+import com.wisefi.api.class_management.entity.ClassroomEntity;
+import com.wisefi.api.class_management.entity.ClassroomMemberEntity;
+import com.wisefi.api.class_management.entity.ClassroomMemberId;
+import com.wisefi.api.class_management.repository.ClassroomRepository;
+import com.wisefi.api.user.entity.UserEntity;
+import com.wisefi.api.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -57,9 +57,6 @@ class WiseFiApiApplicationTests {
 
 	@Autowired
 	private ClassroomRepository classrooms;
-
-	@Autowired
-	private ClassroomService classroomService;
 
 	@Autowired
 	private MockMvc mvc;
@@ -221,7 +218,7 @@ class WiseFiApiApplicationTests {
 		transactions.executeWithoutResult(transaction -> entityManager.persist(new ClassroomMemberEntity(
 				new ClassroomMemberId(firstClass.getId(), student.id()),
 				entityManager.getReference(ClassroomEntity.class, firstClass.getId()),
-				entityManager.getReference(com.wisefi.api.user.UserEntity.class, student.id()))));
+				entityManager.getReference(UserEntity.class, student.id()))));
 		assertThat(entityManager.createNativeQuery("select classroom_id from classroom_members").getResultList())
 				.containsExactly(firstClass.getId());
 
@@ -236,17 +233,36 @@ class WiseFiApiApplicationTests {
 	}
 
 	@Test
-	void teacherCanCreateClassAndReceivesAnEightCharacterCode() {
+	void teacherCanCreateClassAndReceivesAnEightCharacterCodeAndQr() throws Exception {
 		var teacher = registration.register(new RegisterRequest("Class Teacher", "class.teacher@example.com", PASSWORD));
 		transactions.executeWithoutResult(transaction -> entityManager
 				.createQuery("update UserEntity u set u.role = 'teacher' where u.id = :id")
 				.setParameter("id", teacher.id())
 				.executeUpdate());
 
-		var created = classroomService.create(teacher.id(), new ClassroomService.CreateClassroomDetails(
-				"English 7A", "English", "2026-2027", "Term 1", "flexible", "general"));
+		String response = mvc.perform(post("/api/classes")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + login(teacher.email()))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "name": "English 7A",
+						  "subjectLevel": "English",
+						  "academicYear": "2026-2027",
+						  "term": "Term 1",
+						  "submissionRule": "flexible",
+						  "defaultRubric": "general"
+						}
+						"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.name").value("English 7A"))
+				.andReturn().getResponse().getContentAsString();
 
-		assertThat(created.joinCode()).matches("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}");
+		String joinCode = JsonPath.read(response, "$.joinCode");
+		String inviteUrl = JsonPath.read(response, "$.inviteUrl");
+		String qrCodeDataUri = JsonPath.read(response, "$.qrCodeDataUri");
+		assertThat(joinCode).matches("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}");
+		assertThat(inviteUrl).endsWith("/join?code=" + joinCode);
+		assertThat(qrCodeDataUri).startsWith("data:image/svg+xml;base64,");
 		assertThat(classrooms.findSummariesByTeacherId(teacher.id()))
 				.singleElement().satisfies(summary -> assertThat(summary.name()).isEqualTo("English 7A"));
 	}

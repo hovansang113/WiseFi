@@ -3,7 +3,7 @@ package com.wisefi.api.auth.security;
 import java.util.List;
 import java.util.Locale;
 
-import com.wisefi.api.user.UserRepository;
+import com.wisefi.api.user.repository.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;

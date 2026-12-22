@@ -1,6 +1,6 @@
 package com.wisefi.api.auth.security;
 
-import com.wisefi.api.auth.session.AuthSessionService;
+import com.wisefi.api.auth.service.AuthSessionService;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;

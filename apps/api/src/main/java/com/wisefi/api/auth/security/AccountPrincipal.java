@@ -2,7 +2,7 @@ package com.wisefi.api.auth.security;
 
 import java.util.List;
 
-import com.wisefi.api.user.UserEntity;
+import com.wisefi.api.user.entity.UserEntity;
 import org.springframework.security.core.userdetails.User;
 
 public class AccountPrincipal extends User {
