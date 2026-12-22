@@ -77,4 +77,5 @@ public class ClassroomEntity {
     public String getDefaultRubric() { return defaultRubric; }
     public String getJoinCodeHash() { return joinCodeHash; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getArchivedAt() { return archivedAt; }
 }

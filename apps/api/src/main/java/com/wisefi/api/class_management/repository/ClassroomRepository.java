@@ -1,6 +1,7 @@
 package com.wisefi.api.class_management.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import com.wisefi.api.class_management.dto.response.ClassroomSummary;
 import com.wisefi.api.class_management.entity.ClassroomEntity;
@@ -10,6 +11,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface ClassroomRepository extends JpaRepository<ClassroomEntity, Long> {
     boolean existsByJoinCodeHash(String joinCodeHash);
+
+    Optional<ClassroomEntity> findByJoinCodeHash(String joinCodeHash);
 
     @Query("""
             select new com.wisefi.api.class_management.dto.response.ClassroomSummary(

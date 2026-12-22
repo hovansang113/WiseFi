@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router'
 import { AuthProvider, LoginPage, useAuth } from '@wisefi/auth'
 import { portal } from '../features/auth/portal.js'
 import { RegisterPage } from '../features/auth/register-page.jsx'
-import { dashboardApi } from '../features/dashboard/api/dashboard-api.js'
+import { studentClassroomApi } from '../features/dashboard/api/student-classroom-api.js'
 import { JoinClassPanel } from '../features/dashboard/components/join-class-panel.jsx'
 import { StudentShell } from '../features/dashboard/components/student-shell.jsx'
 import { WiseFiButton } from '../features/dashboard/components/wisefi-primitives.jsx'
+import {
+  consumePendingJoinCode,
+  normalizeJoinCode,
+  savePendingJoinCode,
+} from '../features/dashboard/lib/join-code.js'
+import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { StudentDashboardPage } from '../features/dashboard/pages/student-dashboard-page.jsx'
 
@@ -17,6 +32,11 @@ function StudentDashboardRoute({
   onRetry,
   loggingOut,
   onLogout,
+  initialJoinCode,
+  recentJoinedClass,
+  onDismissJoinedBanner,
+  onClassJoined,
+  onUnauthorized,
   onOpenJoinModal,
 }) {
   const navigate = useNavigate()
@@ -56,6 +76,11 @@ function StudentDashboardRoute({
           classes={classes}
           recentAssignments={recentAssignments}
           loading={loading}
+          initialJoinCode={initialJoinCode}
+          recentJoinedClass={recentJoinedClass}
+          onDismissJoinedBanner={onDismissJoinedBanner}
+          onClassJoined={onClassJoined}
+          onUnauthorized={onUnauthorized}
           onOpenClass={(classId) => navigate(`/classes/${classId}`)}
           onOpenJoinModal={onOpenJoinModal}
         />
@@ -64,32 +89,44 @@ function StudentDashboardRoute({
   )
 }
 
-function StudentClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
+function StudentClassDetailRoute({
+  dashboard,
+  loading,
+  loggingOut,
+  onLogout,
+  onUnauthorized,
+}) {
   const { classId } = useParams()
   const navigate = useNavigate()
   const [classDetail, setClassDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(true)
+  const [detailError, setDetailError] = useState(false)
+
+  const loadClassDetail = useCallback(async () => {
+    if (!classId) return
+    setDetailLoading(true)
+    setDetailError(false)
+    try {
+      const data = await studentClassroomApi.getClassDetail(classId)
+      setClassDetail(data)
+    } catch (err) {
+      if (err?.status === 401) {
+        await onUnauthorized?.()
+        return
+      }
+      setClassDetail(null)
+      if (err?.status !== 404) {
+        setDetailError(true)
+      }
+    } finally {
+      setDetailLoading(false)
+    }
+  }, [classId, onUnauthorized])
 
   useEffect(() => {
-    if (!classId || !dashboard) return undefined
-    let active = true
-    setDetailLoading(true)
-    dashboardApi
-      .getClassDetail(classId)
-      .then((data) => {
-        if (!active) return
-        setClassDetail(data)
-        setDetailLoading(false)
-      })
-      .catch(() => {
-        if (!active) return
-        setClassDetail(null)
-        setDetailLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [classId, dashboard])
+    if (!classId) return
+    loadClassDetail()
+  }, [classId, loadClassDetail])
 
   const classroom = classDetail?.classroom
 
@@ -120,43 +157,137 @@ function StudentClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
         student={dashboard?.student}
         classDetail={classDetail}
         loading={loading || detailLoading}
+        error={detailError}
+        onRetry={loadClassDetail}
         onBackToClasses={() => navigate('/dashboard')}
       />
     </StudentShell>
   )
 }
 
+function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
+  const { assignmentId } = useParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  const stateAssignment = location.state?.assignment || null
+  const matchedAssignment =
+    stateAssignment ||
+    dashboard?.recentAssignments?.find((item) => String(item.id) === String(assignmentId)) ||
+    null
+
+  return (
+    <StudentShell
+      student={dashboard?.student}
+      activeNav="classes"
+      breadcrumb={
+        <>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="cursor-pointer font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+          >
+            ← Lớp học của tôi
+          </button>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="truncate font-semibold text-[var(--color-text-primary)]">
+            {matchedAssignment?.title || `Bài tập #${assignmentId}`}
+          </span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <AssignmentHandoffPage
+        assignment={matchedAssignment}
+        loading={loading && !stateAssignment}
+        onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+        onBackToDashboard={() => navigate('/dashboard')}
+      />
+    </StudentShell>
+  )
+}
+
+function StudentJoinLinkRoute({ onInviteCode }) {
+  const [searchParams] = useSearchParams()
+  const rawCode = searchParams.get('code') || ''
+
+  useEffect(() => {
+    const normalized = normalizeJoinCode(rawCode)
+    onInviteCode(normalized)
+  }, [onInviteCode, rawCode])
+
+  return <Navigate to="/dashboard" replace />
+}
+
 function StudentWorkspace() {
   const { isSignedIn, checkingSession, signOut } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [joinModalOpen, setJoinModalOpen] = useState(false)
+  const [joinSubmitting, setJoinSubmitting] = useState(false)
+  const [prefilledJoinCode, setPrefilledJoinCode] = useState('')
+  const [recentJoinedClass, setRecentJoinedClass] = useState(null)
 
-  const loadDashboard = useCallback(async () => {
-    if (!isSignedIn) return
-    setLoading(true)
-    setError(false)
-    try {
-      const data = await dashboardApi.getDashboard()
-      setDashboard(data)
-    } catch (err) {
-      if (err?.status === 401) {
-        await signOut().catch(() => {})
-        return
+  const handleUnauthorized = useCallback(async () => {
+    await signOut().catch(() => {})
+  }, [signOut])
+
+  const loadDashboard = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!isSignedIn) return
+      if (!silent) {
+        setLoading(true)
       }
-      setError(true)
-    } finally {
-      setLoading(false)
-    }
-  }, [isSignedIn, signOut])
+      setError(false)
+      try {
+        const data = await studentClassroomApi.getDashboard()
+        setDashboard(data)
+      } catch (err) {
+        if (err?.status === 401) {
+          await handleUnauthorized()
+          return
+        }
+        if (!silent) {
+          setError(true)
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false)
+        }
+      }
+    },
+    [handleUnauthorized, isSignedIn],
+  )
 
   useEffect(() => {
-    if (isSignedIn) {
-      loadDashboard()
+    if (!isSignedIn) return
+    loadDashboard()
+    const pendingCode = consumePendingJoinCode()
+    if (pendingCode) {
+      setPrefilledJoinCode(pendingCode)
+      setJoinModalOpen(true)
     }
   }, [isSignedIn, loadDashboard])
+
+  const handleInviteCode = useCallback((normalizedCode) => {
+    setPrefilledJoinCode(normalizedCode)
+    setJoinModalOpen(true)
+  }, [])
+
+  const handleClassJoined = useCallback(
+    async (joinedClass) => {
+      setRecentJoinedClass(joinedClass)
+      setPrefilledJoinCode('')
+      await loadDashboard({ silent: true })
+    },
+    [loadDashboard],
+  )
 
   async function handleLogout() {
     if (loggingOut) return
@@ -173,8 +304,17 @@ function StudentWorkspace() {
   }
 
   if (!isSignedIn) {
+    if (location.pathname === '/join') {
+      const code = new URLSearchParams(location.search).get('code')
+      if (code) {
+        savePendingJoinCode(code)
+      }
+    }
     return <Navigate replace to="/login" />
   }
+
+  const classes = dashboard?.classes || []
+  const showModal = joinModalOpen && (classes.length > 0 || !loading)
 
   return (
     <>
@@ -186,17 +326,38 @@ function StudentWorkspace() {
               dashboard={dashboard}
               loading={loading}
               error={error}
-              onRetry={loadDashboard}
+              onRetry={() => loadDashboard()}
               loggingOut={loggingOut}
               onLogout={handleLogout}
-              onOpenJoinModal={() => setJoinModalOpen(true)}
+              initialJoinCode={classes.length === 0 ? prefilledJoinCode : ''}
+              recentJoinedClass={recentJoinedClass}
+              onDismissJoinedBanner={() => setRecentJoinedClass(null)}
+              onClassJoined={handleClassJoined}
+              onUnauthorized={handleUnauthorized}
+              onOpenJoinModal={() => {
+                setPrefilledJoinCode('')
+                setJoinModalOpen(true)
+              }}
             />
           }
         />
+        <Route path="/join" element={<StudentJoinLinkRoute onInviteCode={handleInviteCode} />} />
         <Route
           path="/classes/:classId"
           element={
             <StudentClassDetailRoute
+              dashboard={dashboard}
+              loading={loading}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+              onUnauthorized={handleUnauthorized}
+            />
+          }
+        />
+        <Route
+          path="/assignments/:assignmentId/*"
+          element={
+            <StudentAssignmentRoute
               dashboard={dashboard}
               loading={loading}
               loggingOut={loggingOut}
@@ -207,14 +368,30 @@ function StudentWorkspace() {
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
 
-      {joinModalOpen && (
+      {showModal && classes.length > 0 && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1729]/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0f1729]/40 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Tham gia lớp"
+          aria-labelledby="join-class-modal-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !joinSubmitting) {
+              setJoinModalOpen(false)
+            }
+          }}
         >
-          <JoinClassPanel isModal onClose={() => setJoinModalOpen(false)} />
+          <JoinClassPanel
+            isModal
+            hasEnrolledClasses={classes.length > 0}
+            initialCode={prefilledJoinCode}
+            onJoined={handleClassJoined}
+            onUnauthorized={handleUnauthorized}
+            onBusyChange={setJoinSubmitting}
+            onOpenClass={(classId) => navigate(`/classes/${classId}`)}
+            onClose={() => {
+              if (!joinSubmitting) setJoinModalOpen(false)
+            }}
+          />
         </div>
       )}
     </>
