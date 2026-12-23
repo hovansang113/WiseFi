@@ -178,7 +178,7 @@ public class TeacherDashboardService {
 		return "assigned";
 	}
 
-	static String extractCode(String rawName, long id) {
+	public static String extractCode(String rawName, long id) {
 		if (rawName != null) {
 			int sep = rawName.indexOf("·");
 			if (sep > 0) {
@@ -195,7 +195,7 @@ public class TeacherDashboardService {
 		return "CLS-" + id;
 	}
 
-	static String extractDisplayName(String rawName) {
+	public static String extractDisplayName(String rawName) {
 		if (rawName == null || rawName.isBlank()) {
 			return "Untitled Class";
 		}

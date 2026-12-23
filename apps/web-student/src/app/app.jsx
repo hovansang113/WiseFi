@@ -24,6 +24,7 @@ import {
 import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { StudentDashboardPage } from '../features/dashboard/pages/student-dashboard-page.jsx'
+import { WritingEditorPage } from '../features/writing/pages/writing-editor-page.jsx'
 
 function StudentDashboardRoute({
   dashboard,
@@ -165,7 +166,7 @@ function StudentClassDetailRoute({
   )
 }
 
-function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
+function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUnauthorized }) {
   const { assignmentId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -207,13 +208,25 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
-      <AssignmentHandoffPage
-        assignment={matchedAssignment}
-        targetScreen={targetScreen}
-        loading={loading && !stateAssignment}
-        onBackToClass={(classId) => navigate(`/classes/${classId}`)}
-        onBackToDashboard={() => navigate('/dashboard')}
-      />
+      {targetScreen === 'editor' ? (
+        <WritingEditorPage
+          assignmentId={assignmentId}
+          assignment={matchedAssignment}
+          student={dashboard?.student}
+          loadingAssignment={loading && !stateAssignment}
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+          onUnauthorized={onUnauthorized}
+        />
+      ) : (
+        <AssignmentHandoffPage
+          assignment={matchedAssignment}
+          targetScreen={targetScreen}
+          loading={loading && !stateAssignment}
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+        />
+      )}
     </StudentShell>
   )
 }
@@ -371,6 +384,7 @@ function StudentWorkspace() {
               loading={loading}
               loggingOut={loggingOut}
               onLogout={handleLogout}
+              onUnauthorized={handleUnauthorized}
             />
           }
         />
