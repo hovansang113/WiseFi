@@ -53,6 +53,7 @@ export function TeacherDashboardPage({
   loading,
   onOpenClass,
   onOpenCreateClass,
+  onOpenExam,
   onOpenRecentTarget,
 }) {
   const [filter, setFilter] = useState('active')
@@ -101,8 +102,8 @@ export function TeacherDashboardPage({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-[10px]">
-          <WiseFiButton variant="outline">
-            Tạo đề &amp; Giao bài
+          <WiseFiButton variant="outline" onClick={onOpenExam}>
+            Tạo đề
           </WiseFiButton>
           <WiseFiButton variant="primary" onClick={onOpenCreateClass}>
             + Tạo lớp mới
