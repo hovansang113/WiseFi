@@ -6,8 +6,9 @@ import java.util.List;
 import java.util.Optional;
 
 import com.wisefi.api.auth.security.SecurityConfig;
-import com.wisefi.api.dashboard.dto.response.DashboardClassroomSummary;
 import com.wisefi.api.dashboard.dto.response.QuickStats;
+import com.wisefi.api.dashboard.dto.response.InviteQrResponse;
+import com.wisefi.api.dashboard.dto.response.TeacherDashboardClassSummary;
 import com.wisefi.api.dashboard.dto.response.RecentAssignment;
 import com.wisefi.api.dashboard.dto.response.TeacherDashboardResponse;
 import com.wisefi.api.dashboard.dto.response.TeacherSummary;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(TeacherDashboardController.class)
@@ -70,13 +72,13 @@ class TeacherDashboardControllerTests {
 		stubToken("teacher-token", "7", "teacher");
 		var response = new TeacherDashboardResponse(
 				new TeacherSummary(7L, "Nguyen An", "an@wisefi.vn", "NA"),
-				new QuickStats(1, 34, 5, 2),
+				new QuickStats(1, 5, 2),
 				List.of(new RecentAssignment(
 						101L, 10L, "ENG-10A", "Unit 4 Exam", "exam",
-						18, 34, 5, 13, "pending_review", Instant.parse("2026-12-21T07:00:00Z")
+						5, "pending_review", Instant.parse("2026-12-21T07:00:00Z")
 				)),
-				List.of(new DashboardClassroomSummary(
-						10L, "ENG-10A", "Tiếng Anh 10A", 34, 5, 1,
+				List.of(new TeacherDashboardClassSummary(
+						10L, "ENG-10A", "Tiếng Anh 10A", 5, 1,
 						new BigDecimal("8.2"), 2, false
 				))
 		);
@@ -90,10 +92,14 @@ class TeacherDashboardControllerTests {
 				.andExpect(jsonPath("$.stats.activeClassCount").value(1))
 				.andExpect(jsonPath("$.stats.pendingReviewCount").value(5))
 				.andExpect(jsonPath("$.stats.gradedAssignmentCount").value(2))
+				.andExpect(jsonPath("$.stats.totalStudentCount").doesNotExist())
 				.andExpect(jsonPath("$.classes[0].displayCode").value("ENG-10A"))
+				.andExpect(jsonPath("$.classes[0].studentCount").doesNotExist())
 				.andExpect(jsonPath("$.classes[0].gradedAssignmentCount").value(2))
+				.andExpect(jsonPath("$.recentAssignments[0].studentCount").doesNotExist())
+				.andExpect(jsonPath("$.recentAssignments[0].submittedCount").doesNotExist())
+				.andExpect(jsonPath("$.recentAssignments[0].readyCount").doesNotExist())
 				.andExpect(jsonPath("$.recentAssignments[0].classroomDisplayCode").value("ENG-10A"))
-				.andExpect(jsonPath("$.recentAssignments[0].readyCount").value(13))
 				.andExpect(jsonPath("$.recentAssignments[0].title").value("Unit 4 Exam"));
 	}
 
@@ -115,6 +121,29 @@ class TeacherDashboardControllerTests {
 
 		mvc.perform(get("/api/teacher/classes/999")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer teacher-token"))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void getClassInviteQrReturnsNoStoreQrForTeacherOwnedClass() throws Exception {
+		stubToken("teacher-token", "7", "teacher");
+		when(dashboardService.getClassInviteQr(7L, 10L))
+				.thenReturn(Optional.of(new InviteQrResponse("data:image/svg+xml;base64,abc")));
+
+		mvc.perform(get("/api/teacher/classes/10/invite-qr")
+					.header(HttpHeaders.AUTHORIZATION, "Bearer teacher-token"))
+				.andExpect(status().isOk())
+				.andExpect(header().string(HttpHeaders.CACHE_CONTROL, org.hamcrest.Matchers.containsString("no-store")))
+				.andExpect(jsonPath("$.qrCodeDataUri").value("data:image/svg+xml;base64,abc"));
+	}
+
+	@Test
+	void getClassInviteQrReturnsNotFoundForUnownedClass() throws Exception {
+		stubToken("teacher-token", "7", "teacher");
+		when(dashboardService.getClassInviteQr(7L, 10L)).thenReturn(Optional.empty());
+
+		mvc.perform(get("/api/teacher/classes/10/invite-qr")
+					.header(HttpHeaders.AUTHORIZATION, "Bearer teacher-token"))
 				.andExpect(status().isNotFound());
 	}
 }

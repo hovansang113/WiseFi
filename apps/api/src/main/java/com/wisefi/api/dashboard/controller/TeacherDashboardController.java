@@ -1,9 +1,12 @@
 package com.wisefi.api.dashboard.controller;
 
 import com.wisefi.api.dashboard.dto.response.ClassDetailResponse;
+import com.wisefi.api.dashboard.dto.response.InviteQrResponse;
 import com.wisefi.api.dashboard.dto.response.TeacherDashboardResponse;
 import com.wisefi.api.dashboard.service.TeacherDashboardService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,10 +32,19 @@ public class TeacherDashboardController {
 	}
 
 	@GetMapping("/classes/{classId}")
-	public ClassDetailResponse getClassDetail(@PathVariable long classId, @AuthenticationPrincipal Jwt jwt) {
+	public ResponseEntity<ClassDetailResponse> getClassDetail(@PathVariable long classId, @AuthenticationPrincipal Jwt jwt) {
 		long teacherId = requireTeacherId(jwt);
-		return dashboardService.getClassDetail(teacherId, classId)
+		var detail = dashboardService.getClassDetail(teacherId, classId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Classroom not found."));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(detail);
+	}
+
+	@GetMapping("/classes/{classId}/invite-qr")
+	public ResponseEntity<InviteQrResponse> getClassInviteQr(@PathVariable long classId, @AuthenticationPrincipal Jwt jwt) {
+		long teacherId = requireTeacherId(jwt);
+		var qr = dashboardService.getClassInviteQr(teacherId, classId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Classroom not found."));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(qr);
 	}
 
 	private static long requireTeacherId(Jwt jwt) {

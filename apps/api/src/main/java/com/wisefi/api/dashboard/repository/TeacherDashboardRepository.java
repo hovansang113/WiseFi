@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.wisefi.api.class_management.entity.ClassroomEntity;
+import com.wisefi.api.dashboard.dto.response.ClassroomStudent;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -194,4 +195,13 @@ public interface TeacherDashboardRepository extends JpaRepository<ClassroomEntit
 			order by a.assignedAt desc, a.id desc
 			""")
 	List<AssignmentMetricsRow> findAssignmentsByClassroomId(@Param("classId") long classId);
+
+	@Query("""
+			select new com.wisefi.api.dashboard.dto.response.ClassroomStudent(
+				cm.student.id, cm.student.fullName, cm.student.email, cm.joinedAt)
+			from ClassroomMemberEntity cm
+			where cm.id.classroomId = :classId
+			order by cm.student.fullName asc, cm.student.id asc
+			""")
+	List<ClassroomStudent> findStudentsByClassroomId(@Param("classId") long classId);
 }

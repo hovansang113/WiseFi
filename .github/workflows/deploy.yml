@@ -86,12 +86,14 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           WISEFI_JWT_SECRET: ${{ secrets.WISEFI_JWT_SECRET }}
+          WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY: ${{ secrets.WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY }}
           WISEFI_API_IMAGE: ${{ needs.publish.outputs.api_image }}
           WISEFI_TEACHER_IMAGE: ${{ needs.publish.outputs.teacher_image }}
           WISEFI_STUDENT_IMAGE: ${{ needs.publish.outputs.student_image }}
         run: |
           : "${MYSQL_PASSWORD:?Set the MYSQL_PASSWORD secret for staging}"
           : "${WISEFI_JWT_SECRET:?Set the WISEFI_JWT_SECRET secret for staging}"
+          : "${WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY:?Set the WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY secret for staging}"
           export DOCKER_CONFIG
           DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/wisefi-ghcr.XXXXXX")"
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT

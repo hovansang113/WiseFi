@@ -22,21 +22,54 @@ public class ClassroomService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final ClassroomRepository repository;
     private final QrCodeGenerator qrCodeGenerator;
+    private final JoinCodeCipher joinCodeCipher;
     private final String studentBaseUrl;
 
-    public ClassroomService(ClassroomRepository repository, QrCodeGenerator qrCodeGenerator,
+    public ClassroomService(ClassroomRepository repository, QrCodeGenerator qrCodeGenerator, JoinCodeCipher joinCodeCipher,
             @Value("${wisefi.student.base-url:http://localhost:5174}") String studentBaseUrl) {
         this.repository = repository;
         this.qrCodeGenerator = qrCodeGenerator;
+        this.joinCodeCipher = joinCodeCipher;
         this.studentBaseUrl = studentBaseUrl.replaceAll("/+$", "");
     }
 
     public CreatedClassroomResponse createWithInvite(long teacherId, CreateClassroomDetails details) {
         var created = create(teacherId, details);
-        String inviteUrl = studentBaseUrl + "/join?code=" + URLEncoder.encode(created.joinCode(), StandardCharsets.UTF_8);
+        String inviteUrl = inviteUrl(created.joinCode());
         return new CreatedClassroomResponse(
                 created.id(), created.name(), created.joinCode(), inviteUrl, qrCodeGenerator.asDataUri(inviteUrl),
                 created.subjectLevel(), created.academicYear(), created.term(), created.submissionRule(), created.defaultRubric());
+    }
+
+    public ClassroomInvite ensureInvite(long teacherId, long classroomId) {
+        var classroom = repository.findByIdAndTeacherIdForUpdate(classroomId, teacherId).orElse(null);
+        if (classroom == null) return null;
+        boolean replacedLegacyCode = !classroom.hasEncryptedJoinCode();
+        String code;
+        if (replacedLegacyCode) {
+            code = null;
+            for (int attempt = 0; attempt < 5; attempt++) {
+                String candidate = newCode();
+                String hash = joinCodeCipher.lookupHash(candidate);
+                if (repository.existsByJoinCodeHash(hash) || repository.existsByJoinCodeHash(sha256(candidate))) continue;
+                var encrypted = joinCodeCipher.encrypt(candidate, hash);
+                classroom.assignEncryptedJoinCode(encrypted.ciphertext(), encrypted.nonce(), encrypted.keyVersion(), hash);
+                code = candidate;
+                break;
+            }
+            if (code == null) throw new IllegalStateException("Could not generate a unique class code");
+        } else {
+            code = joinCodeCipher.decrypt(
+                    classroom.getJoinCodeCiphertext(), classroom.getJoinCodeNonce(),
+                    classroom.getJoinCodeKeyVersion(), classroom.getJoinCodeHash());
+        }
+        String url = inviteUrl(code);
+        return new ClassroomInvite(classroom.getSubjectLevel(), classroom.getAcademicYear(), classroom.getTerm(),
+                code, url, replacedLegacyCode);
+    }
+
+    private String inviteUrl(String code) {
+        return studentBaseUrl + "/join?code=" + URLEncoder.encode(code, StandardCharsets.UTF_8);
     }
 
     public CreatedClassroom create(long teacherId, CreateClassroomDetails details) {
@@ -54,11 +87,14 @@ public class ClassroomService {
         String normalizedName = name.trim();
         for (int attempt = 0; attempt < 5; attempt++) {
             String code = newCode();
-            String hash = sha256(code);
+            String hash = joinCodeCipher.lookupHash(code);
             try {
+                if (repository.existsByJoinCodeHash(sha256(code))) continue;
+                var encrypted = joinCodeCipher.encrypt(code, hash);
                 var classroom = new ClassroomEntity(teacherId, normalizedName,
                         details.subjectLevel() == null ? "" : details.subjectLevel().trim(), details.academicYear().trim(),
-                        details.term().trim(), details.submissionRule(), details.defaultRubric(), hash);
+                        details.term().trim(), details.submissionRule(), details.defaultRubric(), hash,
+                        encrypted.ciphertext(), encrypted.nonce(), encrypted.keyVersion());
                 long id = repository.saveAndFlush(classroom).getId();
                 return new CreatedClassroom(id, normalizedName, code,
                         classroom.getSubjectLevel(), classroom.getAcademicYear(), classroom.getTerm(),
@@ -95,6 +131,13 @@ public class ClassroomService {
 
     public record CreateClassroomDetails(String name, String subjectLevel, String academicYear, String term, String submissionRule, String defaultRubric) {}
     public record CreatedClassroom(long id, String name, String joinCode, String subjectLevel, String academicYear, String term, String submissionRule, String defaultRubric) {}
+    public record ClassroomInvite(String subjectLevel, String academicYear, String term,
+            String joinCode, String inviteUrl, boolean replacedLegacyCode) {}
+
+    public String generateInviteQr(long teacherId, long classroomId) {
+        ClassroomInvite invite = ensureInvite(teacherId, classroomId);
+        return invite == null ? null : qrCodeGenerator.asDataUri(invite.inviteUrl());
+    }
 
     public static class InvalidClassNameException extends RuntimeException {
         public InvalidClassNameException() { super("Class name must contain 1 to 100 characters"); }

@@ -34,6 +34,7 @@ class ClassroomJoinServiceTests {
 	private ClassroomMemberRepository members;
 	private UserRepository users;
 	private ClassroomJoinService service;
+	private static final String TEST_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 
 	@BeforeEach
 	void setUp() {
@@ -42,7 +43,8 @@ class ClassroomJoinServiceTests {
 		users = mock(UserRepository.class);
 		PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
 		when(txManager.getTransaction(any(TransactionDefinition.class))).thenReturn(new SimpleTransactionStatus());
-		service = new ClassroomJoinService(classrooms, members, users, txManager);
+		service = new ClassroomJoinService(classrooms, members, users,
+				new JoinCodeCipher(TEST_ENCRYPTION_KEY), txManager);
 	}
 
 	private static UserEntity activeStudent(long id, String fullName) {

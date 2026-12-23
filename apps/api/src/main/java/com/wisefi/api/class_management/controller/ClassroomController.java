@@ -6,6 +6,7 @@ import com.wisefi.api.class_management.dto.request.CreateClassRequest;
 import com.wisefi.api.class_management.dto.response.ClassroomSummary;
 import com.wisefi.api.class_management.dto.response.CreatedClassroomResponse;
 import com.wisefi.api.class_management.service.ClassroomService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -35,8 +36,8 @@ public class ClassroomController {
         try {
             var created = service.createWithInvite(userId(jwt), new ClassroomService.CreateClassroomDetails(
                     request.name(), request.subjectLevel(), request.academicYear(), request.term(),
-                    request.submissionRule(), request.defaultRubric()));
-            return ResponseEntity.status(HttpStatus.CREATED).body(created);
+                    "flexible", "general"));
+            return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(created);
         } catch (ClassroomService.InvalidClassNameException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage());
         } catch (ClassroomService.InvalidClassSettingsException invalid) {

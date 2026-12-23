@@ -28,6 +28,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-wisefi}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wisefi_local}
       WISEFI_JWT_SECRET: ${WISEFI_JWT_SECRET:-}
+      WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY: ${WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY:-}
     ports:
       - "127.0.0.1:5050:8080"
     depends_on:
@@ -43,7 +44,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-wisefi}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wisefi_local}
     ports:
-      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:

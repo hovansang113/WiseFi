@@ -25,16 +25,19 @@ public class ClassroomJoinService {
 	private final ClassroomRepository classrooms;
 	private final ClassroomMemberRepository members;
 	private final UserRepository users;
+	private final JoinCodeCipher joinCodeCipher;
 	private final TransactionTemplate requiresNewReadOnly;
 
 	public ClassroomJoinService(
 			ClassroomRepository classrooms,
 			ClassroomMemberRepository members,
 			UserRepository users,
+			JoinCodeCipher joinCodeCipher,
 			PlatformTransactionManager transactionManager) {
 		this.classrooms = classrooms;
 		this.members = members;
 		this.users = users;
+		this.joinCodeCipher = joinCodeCipher;
 		this.requiresNewReadOnly = new TransactionTemplate(transactionManager);
 		this.requiresNewReadOnly.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.requiresNewReadOnly.setReadOnly(true);
@@ -60,8 +63,12 @@ public class ClassroomJoinService {
 						"Active student account is required."
 				));
 
-		String codeHash = ClassroomService.sha256(normalizedCode);
-		ClassroomEntity classroom = classrooms.findByJoinCodeHashForUpdate(codeHash)
+		String codeHash = joinCodeCipher.lookupHash(normalizedCode);
+		var matchingClass = classrooms.findByJoinCodeHashForUpdate(codeHash);
+		if (matchingClass.isEmpty()) {
+			matchingClass = classrooms.findByJoinCodeHashForUpdate(ClassroomService.sha256(normalizedCode));
+		}
+		ClassroomEntity classroom = matchingClass
 				.orElseThrow(() -> new JoinClassException(
 						JoinErrorCode.CODE_NOT_FOUND,
 						"Class join code was not found."

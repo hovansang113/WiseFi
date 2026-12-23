@@ -78,6 +78,8 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
   const navigate = useNavigate()
   const [classDetail, setClassDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(true)
+  const [detailError, setDetailError] = useState(false)
+  const [detailReloadTick, setDetailReloadTick] = useState(0)
 
   const classes = dashboard?.classes || []
   const pendingReviewCount = classes
@@ -88,6 +90,7 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
     if (!classId || !dashboard) return undefined
     let active = true
     setDetailLoading(true)
+    setDetailError(false)
     dashboardApi
       .getClassDetail(classId)
       .then((data) => {
@@ -98,12 +101,13 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
       .catch(() => {
         if (!active) return
         setClassDetail(null)
+        setDetailError(true)
         setDetailLoading(false)
       })
     return () => {
       active = false
     }
-  }, [classId, dashboard])
+  }, [classId, dashboard, detailReloadTick])
 
   const selectedClass =
     classDetail?.classroom || classes.find((c) => String(c.id) === String(classId)) || null
@@ -138,8 +142,13 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
       <ClassDetailPage
         classroom={selectedClass}
         assignments={classDetail?.assignments || []}
+        classInfo={classDetail?.classInfo}
+        students={classDetail?.students || []}
+        error={detailError}
         loading={loading || detailLoading}
         onBack={() => navigate('/dashboard')}
+        onRetry={() => setDetailReloadTick((tick) => tick + 1)}
+        onGenerateQr={async () => (await dashboardApi.getClassInviteQr(classId)).qrCodeDataUri}
       />
     </TeacherShell>
   )

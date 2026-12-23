@@ -17,6 +17,12 @@ public interface ClassroomRepository extends JpaRepository<ClassroomEntity, Long
     Optional<ClassroomEntity> findByJoinCodeHash(String joinCodeHash);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ClassroomEntity c where c.id = :classId and c.teacherId = :teacherId")
+    Optional<ClassroomEntity> findByIdAndTeacherIdForUpdate(
+            @Param("classId") long classId,
+            @Param("teacherId") long teacherId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from ClassroomEntity c where c.joinCodeHash = :joinCodeHash")
     Optional<ClassroomEntity> findByJoinCodeHashForUpdate(@Param("joinCodeHash") String joinCodeHash);
 

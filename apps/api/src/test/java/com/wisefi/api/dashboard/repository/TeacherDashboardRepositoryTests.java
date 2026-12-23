@@ -30,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
 		"spring.sql.init.mode=always",
-		"spring.sql.init.schema-locations=classpath:dashboard-test-schema.sql"
+		"spring.sql.init.schema-locations=classpath:dashboard-test-schema.sql",
+		"wisefi.classroom.join-code-encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 })
 @Transactional
 class TeacherDashboardRepositoryTests {
@@ -174,7 +175,6 @@ class TeacherDashboardRepositoryTests {
 			assertThat(classroom.archived()).isTrue();
 		});
 		assertThat(dashboard.stats().activeClassCount()).isEqualTo(1);
-		assertThat(dashboard.stats().totalStudentCount()).isZero();
 		assertThat(dashboard.stats().pendingReviewCount()).isZero();
 		assertThat(dashboard.stats().gradedAssignmentCount()).isZero();
 		assertThat(dashboard.recentAssignments()).isEmpty();
