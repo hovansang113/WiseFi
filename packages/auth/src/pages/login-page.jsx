@@ -22,6 +22,11 @@ export function LoginPage({ portal, registrationPath }) {
           Tạo tài khoản thành công. Bạn có thể đăng nhập ngay.
         </p>
       )}
+      {state?.passwordChanged && (
+        <p className="auth-message auth-message--success" role="status">
+          Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.
+        </p>
+      )}
       <AuthForm portal={portal} initialEmail={state?.email} onSubmit={handleLogin} />
       {registrationPath && (
         <p className="auth-footer">
