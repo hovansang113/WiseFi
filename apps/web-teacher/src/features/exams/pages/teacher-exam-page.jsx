@@ -9,6 +9,12 @@ import './teacher-exam-page.css'
 
 const PAGE_SIZE = 20
 
+function localDateTimeMinimum() {
+  const date = new Date(Date.now() + 60_000)
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 function displayError(error) {
   if (error.name === 'AbortError') return 'Máy chủ phản hồi quá lâu. Bạn có thể thử lại.'
   if (error.status === 401) return 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'
@@ -29,6 +35,8 @@ export function TeacherExamPage({
   const [library, setLibrary] = useState({ loading: true, items: [] })
   const [page, setPage] = useState(0)
   const [refresh, setRefresh] = useState(0)
+  const [assignmentTarget, setAssignmentTarget] = useState(null)
+  const [assignmentError, setAssignmentError] = useState('')
   const preview = useRef(null)
   const librarySection = useRef(null)
   const feedback = useRef(null)
@@ -83,6 +91,21 @@ export function TeacherExamPage({
       const result = await examsApi.generate(request, file)
       return customTitle ? { ...result, content: { ...result.content, title: customTitle } } : result
     })
+  }
+
+  async function assignExam(request) {
+    if (!assignmentTarget || action) return
+    setAction('assign')
+    setAssignmentError('')
+    try {
+      const created = await examsApi.assign(assignmentTarget.versionId, request)
+      setAssignmentTarget(null)
+      setNotice({ message: `Đã giao đề cho ${created.length} lớp.`, nearPreview: false })
+    } catch (error) {
+      setAssignmentError(displayError(error))
+    } finally {
+      setAction('')
+    }
   }
 
   function renderNotice(nearPreview) {
@@ -147,14 +170,16 @@ export function TeacherExamPage({
         {library.items.length > 0 && (
           <ul className="exam-library">
             {library.items.map((item) => (
-              <li key={item.versionId}>
-                <button type="button" disabled={Boolean(action)} aria-current={item.versionId === draft?.versionId || undefined}
+              <li className="exam-library-row" key={item.versionId}>
+                <button className="exam-library-open" type="button" disabled={Boolean(action)} aria-current={item.versionId === draft?.versionId || undefined}
                   onClick={() => run('open', () => examsApi.get(item.versionId))}>
                   <span>{item.title}</span>
                   <WiseFiBadge tone={item.approvedAt ? 'green' : 'gray'}>
                     {item.approvedAt ? 'Đã duyệt' : 'Bản nháp'}
                   </WiseFiBadge>
                 </button>
+                {item.approvedAt && <WiseFiButton type="button" variant="soft" disabled={Boolean(action)}
+                  onClick={() => { setAssignmentError(''); setAssignmentTarget(item) }}>Giao bài</WiseFiButton>}
               </li>
             ))}
           </ul>
@@ -169,6 +194,100 @@ export function TeacherExamPage({
           </div>
         )}
       </section>
+      {assignmentTarget && <AssignExamDialog exam={assignmentTarget} classes={classes} classesLoading={classesLoading}
+        classesError={classesError} assignmentError={assignmentError} busy={action === 'assign'} onRetryClasses={onRetryClasses}
+        onCancel={() => { if (!action) setAssignmentTarget(null) }} onSubmit={assignExam} />}
     </div>
+  )
+}
+
+function AssignExamDialog({ exam, classes, classesLoading, classesError, assignmentError, busy, onRetryClasses, onCancel, onSubmit }) {
+  const dialog = useRef(null)
+  const [mode, setMode] = useState('EXAM')
+  const [classError, setClassError] = useState('')
+  const isExam = mode === 'EXAM'
+
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal()
+  }, [])
+
+  function submit(event) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const classIds = fields.getAll('classIds').map(Number)
+    if (classIds.length === 0) {
+      setClassError('Chọn ít nhất một lớp để giao đề.')
+      return
+    }
+    setClassError('')
+    const dueAtValue = fields.get('dueAt')
+    onSubmit({
+      classroomIds: classIds,
+      mode,
+      durationMinutes: isExam ? Number(fields.get('durationMinutes')) : null,
+      monitorTab: isExam && fields.has('monitorTab'),
+      recordingRequired: isExam && fields.has('recordingRequired'),
+      dueAt: dueAtValue ? new Date(dueAtValue).toISOString() : null,
+      rubric: fields.get('rubric'),
+    })
+  }
+
+  return (
+    <dialog ref={dialog} className="exam-assignment-dialog" aria-labelledby="assign-exam-title"
+      onCancel={(event) => { if (busy) event.preventDefault() }}
+      onClose={onCancel}>
+        <header className="exam-assignment-heading">
+          <div><h2 id="assign-exam-title">Giao đề cho lớp</h2><p>{exam.title}</p></div>
+          <button type="button" className="exam-assignment-close" aria-label="Đóng" autoFocus disabled={busy} onClick={onCancel}>×</button>
+        </header>
+        {assignmentError && <p className="exam-notice exam-notice--error" role="alert">{assignmentError}</p>}
+        <form onSubmit={submit} className="exam-stack">
+          <fieldset className="exam-stack" disabled={busy}>
+            <legend>Chế độ làm bài</legend>
+            <div className="exam-assignment-modes">
+              <label><input type="radio" name="mode" value="EXAM" checked={isExam} onChange={() => setMode('EXAM')} /> Exam</label>
+              <label><input type="radio" name="mode" value="PRACTICE" checked={!isExam} onChange={() => setMode('PRACTICE')} /> Practice</label>
+            </div>
+            {isExam && <>
+              <label className="exam-field">Thời lượng (phút)
+                <input name="durationMinutes" type="number" min="1" max="600" required defaultValue="60" />
+              </label>
+              <div className="exam-assignment-modes">
+                <label><input name="monitorTab" type="checkbox" /> Theo dõi rời tab</label>
+                <label><input name="recordingRequired" type="checkbox" /> Yêu cầu camera</label>
+              </div>
+            </>}
+            <label className="exam-field">Hạn nộp (không bắt buộc)
+              <input name="dueAt" type="datetime-local" min={localDateTimeMinimum()} />
+            </label>
+            <label className="exam-field">Rubric <span aria-hidden="true">*</span>
+              <select name="rubric" required defaultValue="GENERAL">
+                <option value="GENERAL">Rubric tổng quát</option>
+                <option value="KNOWLEDGE">Kiến thức và hiểu bài</option>
+                <option value="SKILLS">Kỹ năng vận dụng</option>
+              </select>
+            </label>
+            <fieldset className="exam-assignment-classes">
+              <legend>Chọn lớp <span aria-hidden="true">*</span></legend>
+              {classesLoading && <p className="exam-muted" role="status">Đang tải lớp…</p>}
+              {classesError && <div className="exam-actions"><p className="exam-muted" role="alert">{classesError}</p>
+                <WiseFiButton type="button" variant="outline" onClick={onRetryClasses}>Tải lại lớp</WiseFiButton></div>}
+              {!classesLoading && !classesError && classes.length === 0 && <p className="exam-muted">Bạn chưa có lớp để giao đề.</p>}
+              {classes.map((classroom) => <label key={classroom.id}>
+                <input name="classIds" type="checkbox" value={classroom.id} />
+                <span>{classroom.displayCode || classroom.name}</span>
+                <small>{classroom.studentCount} học viên</small>
+              </label>)}
+              {classError && <p className="exam-notice exam-notice--error" role="alert">{classError}</p>}
+            </fieldset>
+          </fieldset>
+          <footer className="exam-assignment-actions">
+            <WiseFiButton type="button" variant="outline" disabled={busy} onClick={onCancel}>Hủy</WiseFiButton>
+            <WiseFiButton type="submit" disabled={busy || classesLoading || Boolean(classesError) || classes.length === 0}>
+              {busy ? 'Đang giao…' : 'Assign to Classes'}
+            </WiseFiButton>
+          </footer>
+        </form>
+    </dialog>
   )
 }
