@@ -29,4 +29,4 @@ New codes use HMAC-SHA256 with a lookup key derived from the external master sec
 - Legacy SHA-256 rows remain enumerable until that class is opened and rotated. The selected lazy-rotation flow preserves existing codes until then.
 - Encryption key version is currently fixed at 1; the key must remain stable until a versioned re-encryption flow is implemented.
 - Existing service tests were adapted to assert encrypted-code round trips. No automated tests were added for the roster query or legacy-code replacement behavior, and tests/build have not been run.
-- `.agents` staged files and the `.gitignore` change were present in the worktree but excluded from this feature review.
+- `.agents` staged files and the `../../../.gitignore` change were present in the worktree but excluded from this feature review.

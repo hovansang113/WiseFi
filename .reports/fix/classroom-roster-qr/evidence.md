@@ -3,7 +3,7 @@
 - Branch: `fix/classroom-roster-qr`
 - Base branch: `main`
 - Automated API checks: Passed, 30 tests and 0 failures.
-- Web teacher production build: Passed with `node_modules/.bin/vite.cmd build` from `apps/web-teacher`.
+- Web teacher production build: Passed with `node_modules/.bin/vite.cmd build` from `../../../apps/web-teacher`.
 - Manual interface check: The requester confirmed testing the class information view after the invite URL was removed.
 
 ## Verified behavior

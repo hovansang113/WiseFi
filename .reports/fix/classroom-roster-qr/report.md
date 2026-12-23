@@ -27,7 +27,7 @@ Show a class join code and QR after creation and in class details. Remove rubric
 ## 3. Implementation Summary
 
 - Added nullable ciphertext, nonce, and key-version columns in migration V5. New and legacy codes are AES-256-GCM encrypted for retrieval; new lookup hashes use HMAC with a separately derived key. Student joins retain a SHA-256 fallback for existing codes. Legacy classes receive a new code on their first teacher detail request.
-- Added `WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY` configuration, passed through Docker Compose and required in CI/staging. The key is not stored in the database or returned to the browser. A local development value was generated in the ignored `.env` file.
+- Added `WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY` configuration, passed through Docker Compose and required in CI/staging. The key is not stored in the database or returned to the browser. A local development value was generated in the ignored `../../../.env` file.
 - Added an explicit detail-load error and retry view so API failures do not appear as an empty roster.
 - Added `Cache-Control: no-store` to create, class-detail, and QR responses containing the join capability and student PII.
 - Removed enrolled-student totals from teacher dashboard stats and class summaries, and submission ratios from recent-assignment summaries. The class detail page still includes roster and submission tracking.
@@ -39,32 +39,32 @@ Show a class join code and QR after creation and in class details. Remove rubric
 
 | Status | File | Description |
 |--------|------|-------------|
-| Modified | `apps/api/src/main/java/com/wisefi/api/class_management/controller/ClassroomController.java` | Applies server defaults for removed form settings. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/class_management/dto/request/CreateClassRequest.java` | Removes submission-rule and rubric fields. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/class_management/entity/ClassroomEntity.java` | Persists the invite code with its hash. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/class_management/entity/ClassroomMemberEntity.java` | Maps membership join time. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/class_management/repository/ClassroomRepository.java` | Adds locked owned-class lookup and code uniqueness lookup. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/class_management/service/ClassroomService.java` | Creates and returns durable invite details. |
-| Added | `apps/api/src/main/resources/db/migration/V5__encrypt_persisted_class_join_code.sql` | Adds encrypted code, nonce, and key-version columns with an all-or-none constraint. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/ClassDetailResponse.java` | Includes class info and roster. |
-| Added | `apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/TeacherDashboardClassSummary.java` | Dashboard class summary without student counts. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/QuickStats.java`, `TeacherDashboardResponse.java`, `RecentAssignment.java` | Removes student counts and ratios from dashboard payload. |
-| Added | `apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/ClassroomInfo.java` | Defines class and invite detail response. |
-| Added | `apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/ClassroomStudent.java` | Defines roster row response. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/dashboard/repository/TeacherDashboardRepository.java` | Reads roster name, email, and joined date. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/dashboard/service/TeacherDashboardService.java` | Adds invite and roster data to owned class details. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/dashboard/controller/TeacherDashboardController.java` | Adds an owner-checked, no-store QR generation endpoint. |
-| Added | `apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/InviteQrResponse.java` | Defines on-demand QR response. |
-| Added | `apps/api/src/main/java/com/wisefi/api/class_management/service/JoinCodeCipher.java` | AES-256-GCM encryption/decryption for invite codes. |
-| Modified | `apps/api/src/main/resources/application.properties` | Reads the encryption key from the environment. |
-| Modified | `compose.yaml`, `.env.example`, `.github/workflows/ci.yml`, `.github/workflows/deploy.yml` | Configures local, CI, and staging secret delivery. |
-| Modified | `apps/api/src/test/java/com/wisefi/api/class_management/service/ClassroomServiceTests.java` and test schema resources | Updates fixture schemas and checks encrypted code round trip. |
-| Modified | `apps/web-teacher/src/app/app.jsx` | Passes class info and roster to the detail page. |
-| Modified | `apps/web-teacher/src/features/dashboard/components/create-class-modal.jsx` | Removes rubric and submission-rule controls. |
-| Modified | `apps/web-teacher/src/features/dashboard/pages/class-detail-page.jsx` | Adds class information and student roster tab. |
-| Modified | `apps/web-teacher/src/features/dashboard/pages/teacher-dashboard-page.jsx` | Removes student totals and submission ratios from dashboard UI. |
-| Added | `spec/INDEX.md` | Links the feature spec. |
-| Added | `spec/features/classroom-roster-qr.md` | Records scope, criteria, and API contract. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/class_management/controller/ClassroomController.java` | Applies server defaults for removed form settings. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/class_management/dto/request/CreateClassRequest.java` | Removes submission-rule and rubric fields. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/class_management/entity/ClassroomEntity.java` | Persists the invite code with its hash. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/class_management/entity/ClassroomMemberEntity.java` | Maps membership join time. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/class_management/repository/ClassroomRepository.java` | Adds locked owned-class lookup and code uniqueness lookup. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/class_management/service/ClassroomService.java` | Creates and returns durable invite details. |
+| Added | `../../../apps/api/src/main/resources/db/migration/V5__encrypt_persisted_class_join_code.sql` | Adds encrypted code, nonce, and key-version columns with an all-or-none constraint. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/ClassDetailResponse.java` | Includes class info and roster. |
+| Added | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/TeacherDashboardClassSummary.java` | Dashboard class summary without student counts. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/QuickStats.java`, `TeacherDashboardResponse.java`, `RecentAssignment.java` | Removes student counts and ratios from dashboard payload. |
+| Added | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/ClassroomInfo.java` | Defines class and invite detail response. |
+| Added | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/ClassroomStudent.java` | Defines roster row response. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/repository/TeacherDashboardRepository.java` | Reads roster name, email, and joined date. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/service/TeacherDashboardService.java` | Adds invite and roster data to owned class details. |
+| Modified | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/controller/TeacherDashboardController.java` | Adds an owner-checked, no-store QR generation endpoint. |
+| Added | `../../../apps/api/src/main/java/com/wisefi/api/dashboard/dto/response/InviteQrResponse.java` | Defines on-demand QR response. |
+| Added | `../../../apps/api/src/main/java/com/wisefi/api/class_management/service/JoinCodeCipher.java` | AES-256-GCM encryption/decryption for invite codes. |
+| Modified | `../../../apps/api/src/main/resources/application.properties` | Reads the encryption key from the environment. |
+| Modified | `../../../compose.yaml`, `.env.example`, `.github/workflows/ci.yml`, `.github/workflows/deploy.yml` | Configures local, CI, and staging secret delivery. |
+| Modified | `../../../apps/api/src/test/java/com/wisefi/api/class_management/service/ClassroomServiceTests.java` and test schema resources | Updates fixture schemas and checks encrypted code round trip. |
+| Modified | `../../../apps/web-teacher/src/app/app.jsx` | Passes class info and roster to the detail page. |
+| Modified | `../../../apps/web-teacher/src/features/dashboard/components/create-class-modal.jsx` | Removes rubric and submission-rule controls. |
+| Modified | `../../../apps/web-teacher/src/features/dashboard/pages/class-detail-page.jsx` | Adds class information and student roster tab. |
+| Modified | `../../../apps/web-teacher/src/features/dashboard/pages/teacher-dashboard-page.jsx` | Removes student totals and submission ratios from dashboard UI. |
+| Added | `../../../spec/INDEX.md` | Links the feature spec. |
+| Added | `../../../spec/features/classroom-roster-qr.md` | Records scope, criteria, and API contract. |
 
 ## 5. Review Results
 
@@ -79,7 +79,7 @@ Evidence for the PR is recorded in [evidence.md](evidence.md).
 
 - Command: `gradlew.bat test` with targeted filters for `TeacherDashboardControllerTests`, `TeacherDashboardRepositoryTests`, `StudentJoinClassIntegrationTests`, `ClassroomServiceTests`, `ClassroomJoinServiceTests`, and `WiseFiApiApplicationTests`.
 - Result: Passed — 30 tests, 0 failures.
-- Command: `node_modules/.bin/vite.cmd build` (from `apps/web-teacher`).
+- Command: `node_modules/.bin/vite.cmd build` (from `../../../apps/web-teacher`).
 - Result: Passed.
 - `git diff --check`: clean.
 
