@@ -26,8 +26,8 @@ async function request(path, token, options = {}) {
 
 const initialForm = { name: '', subjectLevel: '', academicYear: '', term: '', submissionRule: 'flexible', defaultRubric: 'general' }
 const menu = [
-  { label: 'Lớp học', icon: home, active: true },
-  { label: 'Tạo đề & Giao bài', icon: clipboard },
+  { label: 'Lớp học', icon: home, active: true, href: '/dashboard' },
+  { label: 'Tạo đề', icon: clipboard, href: '/exams' },
   { label: 'Bài nộp & Giám sát AI', icon: check },
   { label: 'Chấm & Duyệt AI', icon: rubric },
 ]
@@ -84,7 +84,7 @@ export function ClassroomManager() {
       <a className="classroom-brand" href="/dashboard"><img src={mark} alt="" /><span>WISEFI</span></a>
       <div className="nav-caption">GIẢNG DẠY</div>
       <nav aria-label="Giảng dạy" className="classroom-nav">
-        {menu.map((item) => <a key={item.label} href={item.active ? '/dashboard' : '#'} onClick={item.active ? undefined : (e) => e.preventDefault()} className={item.active ? 'active' : ''} aria-current={item.active ? 'page' : undefined}>
+        {menu.map((item) => <a key={item.label} href={item.href || '#'} onClick={item.href ? undefined : (e) => e.preventDefault()} className={item.active ? 'active' : ''} aria-current={item.active ? 'page' : undefined}>
           <img src={item.icon} alt="" />{item.label}{item.active && <span className="nav-dot" />}
         </a>)}
       </nav>

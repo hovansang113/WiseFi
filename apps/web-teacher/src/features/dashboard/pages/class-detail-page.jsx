@@ -59,6 +59,7 @@ export function ClassDetailPage({
   assignments = [],
   loading,
   onBack,
+  onOpenExam,
 }) {
   const [activeTab, setActiveTab] = useState('assignments')
 
@@ -111,8 +112,9 @@ export function ClassDetailPage({
           </p>
         </div>
 
-        <WiseFiButton variant="primary" className="shrink-0 self-start sm:self-auto">
-          + Tạo đề &amp; Giao bài
+        <WiseFiButton variant="primary" className="shrink-0 self-start sm:self-auto"
+          disabled={classroom.archived} onClick={onOpenExam}>
+          + Tạo đề
         </WiseFiButton>
       </section>
 
