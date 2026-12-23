@@ -1,0 +1,63 @@
+# Kế hoạch triển khai giám sát thi
+
+- Feature: Chống gian lận bằng ghi nhận tín hiệu để giáo viên xem xét
+- Branch: `feature/proctoring-tab-monitor`
+- Trạng thái: Phase 1 và 2 đã triển khai; Phase 3+ chưa bắt đầu
+- Figma tham khảo: [WiseFi AI Feedback — MVP v0.1](https://www.figma.com/design/IAbTjTmGgZV9xJoc3N3XxC/WiseFi-AI-Feedback-%E2%80%94-MVP-v0.1--UI---Design-System-?node-id=2-2)
+- Student workspace: `ST-07 · Student Writing Workspace` (`71:445`)
+
+## Mục tiêu và phạm vi
+
+Ghi nhận tín hiệu tab/camera có thể cần giáo viên rà soát. Tín hiệu không tự kết luận gian lận, trừ điểm hoặc kết thúc bài thi. Bài thi, editor, timer, câu trả lời và chấm điểm do teammate phụ trách; feature này chỉ gắn monitoring qua route/props.
+
+## Hiện trạng trong repo
+
+- Student app có route `/assignments/:assignmentId/*`; phần pre-exam/editor hiện là placeholder handoff.
+- Assignment đang làm lấy `attemptId` và status từ student dashboard data.
+- MySQL đã có `attempts` và `proctor_events`; event schema hiện gồm `tab_hidden`, `tab_visible`, `share_granted`, `share_stopped`, `share_interrupted`.
+- Chưa có proctor event API đã xác nhận. FE mock adapter chỉ ghi cục bộ trong dev và không đại diện dữ liệu server.
+- Figma link mở teacher page; frame student liên quan là ST-07. Monitoring UI không phụ thuộc editor implementation.
+
+## Các phase
+
+### Phase 1 — Tab visibility (đã code)
+
+- Chỉ chạy trên exam editor có attempt `in_progress` và `attemptId` thật từ host flow.
+- Ghi hidden/visible transition cục bộ trong dev, dedupe và cleanup listener khi rời route.
+- Không theo dõi pre-exam, practice hoặc attempt giả.
+
+### Phase 2 — Camera permission và camera state (đã code)
+
+- Camera chỉ mở sau thao tác rõ ràng của học sinh; yêu cầu video, không yêu cầu audio.
+- Hiển thị preview cục bộ, trạng thái permission/thiết bị và hướng dẫn lỗi.
+- Theo dõi track `mute`, `unmute`, `ended`; cho phép tắt camera và ghi rõ thao tác tắt thủ công trong mock log.
+- Dừng tracks khi attempt/route đổi hoặc unmount. Không ghi, upload hay stream video.
+
+### Phase 3 — Face Landmarker signals
+
+- Tích hợp riêng trong module proctoring, có feature flag.
+- Chỉ phát face absent/multiple faces sau threshold/debounce; không log từng frame.
+- Pilot thiết bị/ánh sáng và đánh giá false positive; chưa làm gaze detection.
+
+### Phase 4 — Backend persistence và authorization
+
+- Tạo migration mới cho event types/fields; đồng bộ trigger/check constraints và JPA entity.
+- Thêm DTO/controller/service/repository, validate attempt state/config, dedupe và rate/metadata bounds.
+- Backend suy ra student từ principal; teacher chỉ đọc assignment được giao.
+
+### Phase 5 — Teacher review và rollout
+
+- Event list theo assignment/attempt với type, timestamp, duration và context tối thiểu.
+- Chốt retention, quyền xem, policy khi camera bị từ chối và rollout flags.
+- Chỉ mở rộng face events sau pilot.
+
+## Rủi ro chính
+
+| Rủi ro | Mitigation |
+|---|---|
+| Browser đóng/mất mạng làm thiếu event | Ghi start sớm; API phase cần retry/idempotency; document giới hạn client. |
+| Camera permission/device lỗi | Fallback message rõ ràng, user consent, không tự phạt. |
+| Face false positive | Threshold, hysteresis, pilot và teacher review. |
+| DB trigger chưa nhận event mới | Migration/trigger/entity/API cùng release. |
+| UI teammate thay editor | Hook/service/notice độc lập, ghép qua props. |
+
