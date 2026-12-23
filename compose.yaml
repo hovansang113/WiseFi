@@ -28,6 +28,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-wisefi}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wisefi_local}
       WISEFI_JWT_SECRET: ${WISEFI_JWT_SECRET:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     ports:
       - "127.0.0.1:5050:8080"
     depends_on:
