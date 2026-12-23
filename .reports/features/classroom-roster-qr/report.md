@@ -73,6 +73,8 @@ Show a class join code and QR after creation and in class details. Remove rubric
 
 ## 6. Testing Results
 
+Evidence for the PR is recorded in [evidence.md](evidence.md).
+
 ### Unit/Build Tests
 
 - Command: `gradlew.bat test` with targeted filters for `TeacherDashboardControllerTests`, `TeacherDashboardRepositoryTests`, `StudentJoinClassIntegrationTests`, `ClassroomServiceTests`, `ClassroomJoinServiceTests`, and `WiseFiApiApplicationTests`.
