@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
 
@@ -7,6 +7,7 @@ const CLASS_TABS = [
   { id: 'submissions', label: 'Bài nộp & Giám sát' },
   { id: 'grading', label: 'Chấm & Duyệt AI' },
   { id: 'progress', label: 'Tiến độ học viên' },
+  { id: 'info', label: 'Thông tin lớp' },
 ]
 
 function getBadgeProps(assignment) {
@@ -57,10 +58,48 @@ function formatDescription(assignment) {
 export function ClassDetailPage({
   classroom,
   assignments = [],
+  classInfo,
+  students = [],
+  error = false,
   loading,
   onBack,
+  onRetry,
+  onGenerateQr,
 }) {
   const [activeTab, setActiveTab] = useState('assignments')
+  const [qrCodeDataUri, setQrCodeDataUri] = useState(null)
+  const [qrLoading, setQrLoading] = useState(false)
+  const [qrError, setQrError] = useState(false)
+  const [copyState, setCopyState] = useState('idle')
+
+  useEffect(() => {
+    setQrCodeDataUri(null)
+    setQrError(false)
+    setCopyState('idle')
+  }, [classroom?.id])
+
+  const handleGenerateQr = async () => {
+    if (qrLoading || !onGenerateQr) return
+    setQrLoading(true)
+    setQrError(false)
+    try {
+      setQrCodeDataUri(await onGenerateQr())
+    } catch {
+      setQrError(true)
+    } finally {
+      setQrLoading(false)
+    }
+  }
+
+  const handleCopyCode = async () => {
+    if (!classInfo?.joinCode) return
+    try {
+      await navigator.clipboard.writeText(classInfo.joinCode)
+      setCopyState('copied')
+    } catch {
+      setCopyState('error')
+    }
+  }
 
   if (loading) {
     return (
@@ -68,6 +107,19 @@ export function ClassDetailPage({
         <div className="h-[104px] animate-pulse rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]" />
         <div className="h-[52px] animate-pulse rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]" />
         <div className="h-[92px] animate-pulse rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-6 py-16 text-center">
+        <h1 className="text-[18px] font-bold text-[var(--color-text-primary)]">Không thể tải thông tin lớp</h1>
+        <p className="text-[14px] text-[var(--color-text-secondary)]">Vui lòng kiểm tra kết nối rồi thử lại.</p>
+        <div className="flex gap-2">
+          <WiseFiButton variant="soft" onClick={onBack}>Quay lại</WiseFiButton>
+          <WiseFiButton variant="primary" onClick={onRetry}>Thử lại</WiseFiButton>
+        </div>
       </div>
     )
   }
@@ -93,6 +145,11 @@ export function ClassDetailPage({
 
   return (
     <div className="flex flex-col gap-[18px]">
+      {classInfo?.replacedLegacyCode && (
+        <p className="rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] font-medium text-amber-800" role="status">
+          Mã mới đã được tạo cho lớp này. Hãy chia sẻ mã mới với học sinh chưa tham gia lớp.
+        </p>
+      )}
       <section className="flex flex-col justify-between gap-4 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-6 py-5 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -148,11 +205,79 @@ export function ClassDetailPage({
           {CLASS_TABS.find((t) => t.id === activeTab)?.label}
         </h2>
         <span className="text-[13px] font-medium text-[var(--color-text-secondary)]">
-          {filteredAssignments.length} bài
+          {activeTab === 'info' ? `${students.length} học sinh` : `${filteredAssignments.length} bài`}
         </span>
       </div>
 
-      {filteredAssignments.length === 0 ? (
+      {activeTab === 'info' ? (
+        <div className="flex flex-col gap-4">
+          <section className="grid gap-4 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:grid-cols-[minmax(0,1fr)_190px]">
+            <div className="grid content-start gap-3 sm:grid-cols-2">
+              <div>
+                <p className="text-[12px] text-[var(--color-text-muted)]">Tên lớp</p>
+                <p className="mt-1 font-semibold text-[var(--color-text-primary)]">{classroom.name}</p>
+              </div>
+              <div>
+                <p className="text-[12px] text-[var(--color-text-muted)]">Môn học / Trình độ</p>
+                <p className="mt-1 font-medium text-[var(--color-text-primary)]">{classInfo?.subjectLevel || 'Chưa cập nhật'}</p>
+              </div>
+              <div>
+                <p className="text-[12px] text-[var(--color-text-muted)]">Năm học</p>
+                <p className="mt-1 font-medium text-[var(--color-text-primary)]">{classInfo?.academicYear || 'Chưa cập nhật'}</p>
+              </div>
+              <div>
+                <p className="text-[12px] text-[var(--color-text-muted)]">Học kỳ</p>
+                <p className="mt-1 font-medium text-[var(--color-text-primary)]">{classInfo?.term || 'Chưa cập nhật'}</p>
+              </div>
+              <div className="sm:col-span-2">
+                <p className="text-[12px] text-[var(--color-text-muted)]">Mã tham gia lớp</p>
+                <div className="mt-1 flex flex-wrap items-center gap-3">
+                  <p className="font-mono text-[18px] font-bold tracking-[0.12em] text-[var(--color-text-primary)]">{classInfo?.joinCode || 'Chưa có mã'}</p>
+                  <WiseFiButton variant="soft" onClick={handleCopyCode} disabled={!classInfo?.joinCode}>
+                    {copyState === 'copied' ? 'Đã sao chép' : 'Sao chép mã lớp'}
+                  </WiseFiButton>
+                </div>
+                {copyState === 'error' && <p className="mt-1 text-[12px] text-red-600" role="alert">Không thể sao chép mã lớp.</p>}
+              </div>
+            </div>
+            <div className="flex min-h-[190px] items-center justify-center rounded-[10px] border border-[var(--color-border-default)] bg-white p-3">
+              {qrCodeDataUri ? (
+                <img className="size-[164px] object-contain" src={qrCodeDataUri} alt={`QR tham gia lớp ${classroom.name}`} />
+              ) : (
+                <div className="flex flex-col items-center gap-2">
+                  <WiseFiButton variant="primary" onClick={handleGenerateQr} disabled={qrLoading}>
+                    {qrLoading ? 'Đang tạo QR...' : 'Tạo QR'}
+                  </WiseFiButton>
+                  {qrError && <p className="text-center text-[12px] text-red-600" role="alert">Tạo QR thất bại. Vui lòng thử lại.</p>}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="overflow-hidden rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
+            {students.length === 0 ? (
+              <p className="px-5 py-12 text-center text-[14px] text-[var(--color-text-secondary)]">Lớp chưa có học sinh tham gia.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-[13px]">
+                  <thead className="bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]">
+                    <tr><th className="px-5 py-3 font-semibold">Học sinh</th><th className="px-5 py-3 font-semibold">Email</th><th className="px-5 py-3 font-semibold">Ngày tham gia</th></tr>
+                  </thead>
+                  <tbody>
+                    {students.map((student) => (
+                      <tr key={student.id} className="border-t border-[var(--color-border-default)]">
+                        <td className="px-5 py-3 font-medium text-[var(--color-text-primary)]">{student.name}</td>
+                        <td className="px-5 py-3 text-[var(--color-text-secondary)]">{student.email}</td>
+                        <td className="px-5 py-3 text-[var(--color-text-secondary)]">{student.joinedAt ? new Date(student.joinedAt).toLocaleDateString('vi-VN') : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : filteredAssignments.length === 0 ? (
         <div className="rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-6 py-12 text-center">
           <p className="text-[14px] font-medium text-[var(--color-text-secondary)]">
             {activeTab === 'grading'

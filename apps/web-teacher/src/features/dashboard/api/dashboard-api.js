@@ -40,6 +40,7 @@ async function request(path, options = {}, apiRoot = '/api/teacher') {
 export const dashboardApi = {
   getDashboard: () => request('dashboard'),
   getClassDetail: (classId) => request(`classes/${classId}`),
+  getClassInviteQr: (classId) => request(`classes/${classId}/invite-qr`),
   createClass: (classroom) => request('classes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

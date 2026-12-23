@@ -6,8 +6,6 @@ const INITIAL_FORM = {
   subjectLevel: '',
   academicYear: '',
   term: '',
-  submissionRule: 'flexible',
-  defaultRubric: 'general',
 }
 
 const FIELD_CLASS =
@@ -195,34 +193,9 @@ export function CreateClassModal({ open, onClose, onCreate }) {
               </div>
             </section>
 
-            <section className="border-b border-[var(--color-border-default)] py-5">
-              <div className="mb-3 flex items-start gap-3">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--color-bg-teacher-soft)] text-[11px] font-bold text-[var(--color-text-teacher)]">02</span>
-                <div>
-                  <h3 className="text-[14px] font-semibold text-[var(--color-text-primary)]">Nộp bài và rubric</h3>
-                  <p className="mt-0.5 text-[12px] text-[var(--color-text-muted)]">Chọn quy tắc mặc định cho lớp học.</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:pl-10">
-                <FormField id="new-class-submission-rule" label="Quy tắc nộp bài">
-                  <select id="new-class-submission-rule" className={FIELD_CLASS} value={form.submissionRule} onChange={(event) => update('submissionRule', event.target.value)}>
-                    <option value="flexible">Cho phép học sinh nộp lại</option>
-                    <option value="one_attempt">Chỉ nộp một lần</option>
-                  </select>
-                </FormField>
-                <FormField id="new-class-rubric" label="Rubric mặc định">
-                  <select id="new-class-rubric" className={FIELD_CLASS} value={form.defaultRubric} onChange={(event) => update('defaultRubric', event.target.value)}>
-                    <option value="general">Rubric tổng quát (mặc định)</option>
-                    <option value="knowledge">Kiến thức và hiểu bài</option>
-                    <option value="skills">Kỹ năng vận dụng</option>
-                  </select>
-                </FormField>
-              </div>
-            </section>
-
             <section className="py-5">
               <div className="mb-3 flex items-start gap-3">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--color-bg-teacher-soft)] text-[11px] font-bold text-[var(--color-text-teacher)]">03</span>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--color-bg-teacher-soft)] text-[11px] font-bold text-[var(--color-text-teacher)]">02</span>
                 <div>
                   <h3 className="text-[14px] font-semibold text-[var(--color-text-primary)]">Mời học sinh</h3>
                   <p className="mt-0.5 text-[12px] text-[var(--color-text-muted)]">Mã lớp và QR sẽ được tạo sau khi lưu lớp.</p>

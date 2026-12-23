@@ -6,18 +6,18 @@ import iconPlus from '../assets/icon-plus.svg'
 function formatRecentAssignmentSummary(item) {
   const title = `${item.classroomDisplayCode} · ${item.title}`
   if (item.status === 'in_progress') {
-    return `${title} (Đang thi · ${item.submittedCount}/${item.studentCount} nộp)`
+    return `${title} (Đang thi)`
   }
   if (item.pendingReviewCount > 0) {
     return `${title} (${item.pendingReviewCount} chờ kết quả chấm)`
   }
   if (item.status === 'graded') {
-    return `${title} (${item.readyCount}/${item.submittedCount} đã chấm)`
+    return `${title} (Đã chấm)`
   }
   if (item.status === 'grading_failed') {
     return `${title} (Chấm bài thất bại)`
   }
-  return `${title} (${item.submittedCount}/${item.studentCount} nộp)`
+  return `${title} (Đã giao)`
 }
 
 function DashboardSkeleton() {
@@ -73,7 +73,6 @@ export function TeacherDashboardPage({
   }
 
   const teacherName = teacher?.fullName || 'Giáo viên'
-  const totalStudents = activeClasses.reduce((sum, c) => sum + (c.studentCount || 0), 0)
   const pendingReviewCount = activeClasses.reduce((sum, c) => sum + (c.pendingReviewCount || 0), 0)
   const gradedAssignmentCount =
     stats?.gradedAssignmentCount ??
@@ -97,7 +96,7 @@ export function TeacherDashboardPage({
           <p className="text-[14px] leading-[21px] text-[var(--color-text-secondary)]">
             {isEmptyState
               ? 'Chưa có lớp học nào · Tạo lớp đầu tiên để mời học sinh và giao bài'
-              : `${activeClasses.length} lớp đang dạy · ${totalStudents} học sinh`}
+              : `${activeClasses.length} lớp đang dạy`}
           </p>
         </div>
 
@@ -273,9 +272,6 @@ export function TeacherDashboardPage({
                     <h3 className="truncate text-[16px] font-semibold leading-[26px] text-[var(--color-text-primary)]">
                       {cls.name}
                     </h3>
-                    <p className="text-[14px] leading-[21px] text-[var(--color-text-secondary)]">
-                      {cls.studentCount} học sinh
-                    </p>
                   </div>
 
                   <div className="h-px w-full bg-[var(--color-border-default)]" />
