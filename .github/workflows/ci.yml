@@ -80,6 +80,7 @@ jobs:
           fi
           log_file="$RUNNER_TEMP/wisefi-api.log"
           export WISEFI_JWT_SECRET="$(openssl rand -base64 32)"
+          export WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY="$(openssl rand -base64 32)"
           java -jar "${jars[0]}" --server.address=127.0.0.1 >"$log_file" 2>&1 &
           api_pid=$!
           trap 'kill "$api_pid" 2>/dev/null || true' EXIT

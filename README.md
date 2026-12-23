@@ -22,6 +22,7 @@ if (-not (Test-Path -LiteralPath .env)) {
     Copy-Item -LiteralPath .env.example -Destination .env
 }
 $env:WISEFI_JWT_SECRET = node -p "require('node:crypto').randomBytes(32).toString('base64')"
+$env:WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY = node -p "require('node:crypto').randomBytes(32).toString('base64')"
 docker compose up -d --build --wait
 docker compose ps
 ```
@@ -100,6 +101,10 @@ Set-Location apps/api
 Các migration Flyway nằm trong [apps/api/src/main/resources/db/migration](apps/api/src/main/resources/db/migration). Database mới được tạo tự động khi API khởi động cùng MySQL. Dùng migration có phiên bản mới khi thay đổi schema. Khi dùng một database đã tạo bảng thủ công, hãy chuẩn bị migration riêng để giữ dữ liệu hiện có hoặc dùng một database sạch.
 
 MySQL trong Compose đã có cấu hình cho phép tài khoản migration tạo trigger. Khi dùng MySQL riêng có bật binary log, quản trị viên cần cấu hình log_bin_trust_function_creators=ON và cấp quyền tạo trigger, routine và bảng cho tài khoản migration trong schema WiseFi.
+
+Keep WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY stable in .env. It is a server secret and must not be stored in the database. Losing or rotating the key without re-encrypting records makes stored class codes and QR codes unavailable.
+
+Set WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY as a GitHub staging secret alongside MYSQL_PASSWORD and WISEFI_JWT_SECRET.
 
 ## CI/CD trên GitHub Actions
 

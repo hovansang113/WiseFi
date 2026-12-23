@@ -28,6 +28,9 @@ CREATE TABLE classrooms (
     submission_rule VARCHAR(32) NOT NULL DEFAULT 'flexible',
     default_rubric VARCHAR(32) NOT NULL DEFAULT 'general',
     join_code_hash VARCHAR(255) NOT NULL UNIQUE,
+    join_code_ciphertext VARCHAR(255),
+    join_code_nonce VARCHAR(24),
+    join_code_key_version SMALLINT,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     archived_at TIMESTAMP(6) WITH TIME ZONE
 );

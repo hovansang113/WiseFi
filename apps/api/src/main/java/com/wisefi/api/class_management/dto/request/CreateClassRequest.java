@@ -4,7 +4,5 @@ public record CreateClassRequest(
         String name,
         String subjectLevel,
         String academicYear,
-        String term,
-        String submissionRule,
-        String defaultRubric
+        String term
 ) {}

@@ -38,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
 		"spring.sql.init.mode=always",
-		"spring.sql.init.schema-locations=classpath:student-join-test-schema.sql"
+		"spring.sql.init.schema-locations=classpath:student-join-test-schema.sql",
+		"wisefi.classroom.join-code-encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 })
 @AutoConfigureMockMvc
 class StudentJoinClassIntegrationTests {

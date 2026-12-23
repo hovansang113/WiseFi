@@ -8,10 +8,7 @@ public record RecentAssignment(
 		String classroomDisplayCode,
 		String title,
 		String mode,
-		int submittedCount,
-		int studentCount,
 		int pendingReviewCount,
-		int readyCount,
 		String status,
 		Instant assignedAt
 ) {

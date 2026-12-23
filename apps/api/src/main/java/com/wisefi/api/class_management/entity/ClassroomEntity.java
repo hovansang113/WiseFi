@@ -44,6 +44,15 @@ public class ClassroomEntity {
     @Column(name = "join_code_hash", nullable = false, unique = true, length = 255)
     private String joinCodeHash;
 
+    @Column(name = "join_code_ciphertext", length = 255)
+    private String joinCodeCiphertext;
+
+    @Column(name = "join_code_nonce", length = 24)
+    private String joinCodeNonce;
+
+    @Column(name = "join_code_key_version")
+    private Integer joinCodeKeyVersion;
+
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -57,6 +66,12 @@ public class ClassroomEntity {
 
     public ClassroomEntity(long teacherId, String name, String subjectLevel, String academicYear,
             String term, String submissionRule, String defaultRubric, String joinCodeHash) {
+        this(teacherId, name, subjectLevel, academicYear, term, submissionRule, defaultRubric, joinCodeHash, null, null, null);
+    }
+
+    public ClassroomEntity(long teacherId, String name, String subjectLevel, String academicYear,
+            String term, String submissionRule, String defaultRubric, String joinCodeHash,
+            String joinCodeCiphertext, String joinCodeNonce, Integer joinCodeKeyVersion) {
         this.teacherId = teacherId;
         this.name = name;
         this.subjectLevel = subjectLevel;
@@ -65,6 +80,9 @@ public class ClassroomEntity {
         this.submissionRule = submissionRule;
         this.defaultRubric = defaultRubric;
         this.joinCodeHash = joinCodeHash;
+        this.joinCodeCiphertext = joinCodeCiphertext;
+        this.joinCodeNonce = joinCodeNonce;
+        this.joinCodeKeyVersion = joinCodeKeyVersion;
     }
 
     public Long getId() { return id; }
@@ -76,6 +94,18 @@ public class ClassroomEntity {
     public String getSubmissionRule() { return submissionRule; }
     public String getDefaultRubric() { return defaultRubric; }
     public String getJoinCodeHash() { return joinCodeHash; }
+    public String getJoinCodeCiphertext() { return joinCodeCiphertext; }
+    public String getJoinCodeNonce() { return joinCodeNonce; }
+    public Integer getJoinCodeKeyVersion() { return joinCodeKeyVersion; }
+    public boolean hasEncryptedJoinCode() {
+        return joinCodeCiphertext != null && joinCodeNonce != null && joinCodeKeyVersion != null;
+    }
+    public void assignEncryptedJoinCode(String ciphertext, String nonce, int keyVersion, String joinCodeHash) {
+        this.joinCodeCiphertext = ciphertext;
+        this.joinCodeNonce = nonce;
+        this.joinCodeKeyVersion = keyVersion;
+        this.joinCodeHash = joinCodeHash;
+    }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getArchivedAt() { return archivedAt; }
 }

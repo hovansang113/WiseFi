@@ -1,7 +1,9 @@
 package com.wisefi.api.class_management.entity;
 
+import java.time.Instant;
 import com.wisefi.api.user.entity.UserEntity;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
@@ -25,6 +27,9 @@ public class ClassroomMemberEntity {
     @JoinColumn(name = "student_id", nullable = false)
     private UserEntity student;
 
+    @Column(name = "joined_at", nullable = false, insertable = false, updatable = false)
+    private Instant joinedAt;
+
     protected ClassroomMemberEntity() {}
 
     public ClassroomMemberEntity(ClassroomMemberId id, ClassroomEntity classroom, UserEntity student) {
@@ -32,4 +37,6 @@ public class ClassroomMemberEntity {
         this.classroom = classroom;
         this.student = student;
     }
+
+    public Instant getJoinedAt() { return joinedAt; }
 }

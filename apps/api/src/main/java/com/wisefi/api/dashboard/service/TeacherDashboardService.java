@@ -7,12 +7,16 @@ import java.util.Optional;
 
 import com.wisefi.api.dashboard.dto.response.AssignmentSummary;
 import com.wisefi.api.dashboard.dto.response.ClassDetailResponse;
+import com.wisefi.api.dashboard.dto.response.ClassroomInfo;
+import com.wisefi.api.dashboard.dto.response.InviteQrResponse;
 import com.wisefi.api.dashboard.dto.response.DashboardClassroomSummary;
 import com.wisefi.api.dashboard.dto.response.QuickStats;
 import com.wisefi.api.dashboard.dto.response.RecentAssignment;
 import com.wisefi.api.dashboard.dto.response.TeacherDashboardResponse;
+import com.wisefi.api.dashboard.dto.response.TeacherDashboardClassSummary;
 import com.wisefi.api.dashboard.dto.response.TeacherSummary;
 import com.wisefi.api.dashboard.repository.TeacherDashboardRepository;
+import com.wisefi.api.class_management.service.ClassroomService;
 import com.wisefi.api.dashboard.repository.TeacherDashboardRepository.AssignmentMetricsRow;
 import com.wisefi.api.dashboard.repository.TeacherDashboardRepository.ClassroomMetricsRow;
 import com.wisefi.api.dashboard.repository.TeacherDashboardRepository.RecentAssignmentRow;
@@ -27,10 +31,12 @@ public class TeacherDashboardService {
 
 	private final UserRepository users;
 	private final TeacherDashboardRepository repository;
+	private final ClassroomService classrooms;
 
-	public TeacherDashboardService(UserRepository users, TeacherDashboardRepository repository) {
+	public TeacherDashboardService(UserRepository users, TeacherDashboardRepository repository, ClassroomService classrooms) {
 		this.users = users;
 		this.repository = repository;
+		this.classrooms = classrooms;
 	}
 
 	@Transactional(readOnly = true)
@@ -44,8 +50,8 @@ public class TeacherDashboardService {
 							user.getEmail(),
 							buildInitials(user.getFullName())
 					);
-					List<DashboardClassroomSummary> classes = repository.findClassroomsByTeacherId(teacherId).stream()
-							.map(TeacherDashboardService::toClassroomSummary)
+					List<TeacherDashboardClassSummary> classes = repository.findClassroomsByTeacherId(teacherId).stream()
+							.map(TeacherDashboardService::toTeacherDashboardClassSummary)
 							.toList();
 					List<RecentAssignment> recentAssignments = repository
 							.findRecentAssignmentsByTeacherId(teacherId, PageRequest.of(0, RECENT_ASSIGNMENTS_LIMIT))
@@ -54,16 +60,15 @@ public class TeacherDashboardService {
 							.toList();
 
 					var activeClasses = classes.stream().filter(classroom -> !classroom.archived()).toList();
-					int totalStudents = activeClasses.stream().mapToInt(DashboardClassroomSummary::studentCount).sum();
-					int totalPending = activeClasses.stream().mapToInt(DashboardClassroomSummary::pendingReviewCount).sum();
-					int totalGraded = activeClasses.stream().mapToInt(DashboardClassroomSummary::gradedAssignmentCount).sum();
-					var stats = new QuickStats(activeClasses.size(), totalStudents, totalPending, totalGraded);
+					int totalPending = activeClasses.stream().mapToInt(TeacherDashboardClassSummary::pendingReviewCount).sum();
+					int totalGraded = activeClasses.stream().mapToInt(TeacherDashboardClassSummary::gradedAssignmentCount).sum();
+					var stats = new QuickStats(activeClasses.size(), totalPending, totalGraded);
 
 					return new TeacherDashboardResponse(teacher, stats, recentAssignments, classes);
 				});
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional
 	public Optional<ClassDetailResponse> getClassDetail(long teacherId, long classId) {
 		return repository.findClassroomByIdAndTeacherId(classId, teacherId)
 				.map(row -> {
@@ -71,8 +76,20 @@ public class TeacherDashboardService {
 					List<AssignmentSummary> assignments = repository.findAssignmentsByClassroomId(classId).stream()
 							.map(assignment -> toAssignmentSummary(assignment, classroom.studentCount()))
 							.toList();
-					return new ClassDetailResponse(classroom, assignments);
+					var invite = classrooms.ensureInvite(teacherId, classId);
+					var classInfo = new ClassroomInfo(
+							invite.subjectLevel(), invite.academicYear(), invite.term(),
+							invite.joinCode(), invite.inviteUrl(), invite.replacedLegacyCode());
+					return new ClassDetailResponse(classroom, assignments, classInfo,
+							repository.findStudentsByClassroomId(classId));
 				});
+	}
+
+	@Transactional
+	public Optional<InviteQrResponse> getClassInviteQr(long teacherId, long classId) {
+		if (repository.findClassroomByIdAndTeacherId(classId, teacherId).isEmpty()) return Optional.empty();
+		String qrCodeDataUri = classrooms.generateInviteQr(teacherId, classId);
+		return Optional.ofNullable(qrCodeDataUri).map(InviteQrResponse::new);
 	}
 
 	private static DashboardClassroomSummary toClassroomSummary(ClassroomMetricsRow row) {
@@ -81,6 +98,19 @@ public class TeacherDashboardService {
 				extractCode(row.rawName(), row.id()),
 				extractDisplayName(row.rawName()),
 				Math.toIntExact(row.studentCount()),
+				Math.toIntExact(row.pendingReviewCount()),
+				Math.toIntExact(row.activeExamCount()),
+				scaleScore(row.averageScore()),
+				Math.toIntExact(row.gradedAssignmentCount()),
+				row.archivedAt() != null
+		);
+	}
+
+	private static TeacherDashboardClassSummary toTeacherDashboardClassSummary(ClassroomMetricsRow row) {
+		return new TeacherDashboardClassSummary(
+				row.id(),
+				extractCode(row.rawName(), row.id()),
+				extractDisplayName(row.rawName()),
 				Math.toIntExact(row.pendingReviewCount()),
 				Math.toIntExact(row.activeExamCount()),
 				scaleScore(row.averageScore()),
@@ -101,10 +131,7 @@ public class TeacherDashboardService {
 				extractCode(row.classroomRawName(), row.classroomId()),
 				row.title(),
 				row.mode(),
-				submittedCount,
-				Math.toIntExact(row.studentCount()),
 				pendingReviewCount,
-				readyCount,
 				status,
 				row.assignedAt()
 		);
