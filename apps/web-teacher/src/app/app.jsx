@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
-import { AuthProvider, LoginPage, useAuth } from '@wisefi/auth'
+import { AuthProvider, LoginPage, SessionExpiredModal, useAuth } from '@wisefi/auth'
 import { dashboardApi } from '../features/dashboard/api/dashboard-api.js'
 import { CreateClassModal } from '../features/dashboard/components/create-class-modal.jsx'
 import { TeacherShell } from '../features/dashboard/components/teacher-shell.jsx'
 import { WiseFiButton } from '../features/dashboard/components/wisefi-primitives.jsx'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { TeacherDashboardPage } from '../features/dashboard/pages/teacher-dashboard-page.jsx'
+import { ProfilePage } from '../features/profile/pages/profile-page.jsx'
 import { portal } from '../features/auth/portal.js'
 import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
 import { TeacherExamPage } from '../features/exams/pages/teacher-exam-page.jsx'
@@ -43,6 +44,7 @@ function TeacherDashboardRoute({
       }
       onNavigateDashboard={() => navigate('/dashboard')}
       onSelectClass={(classId) => navigate(`/classes/${classId}`)}
+      onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
@@ -138,6 +140,7 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
       }
       onNavigateDashboard={() => navigate('/dashboard')}
       onSelectClass={(id) => navigate(`/classes/${id}`)}
+      onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
@@ -189,6 +192,7 @@ function TeacherExamRoute({ dashboard, loading, error, onRetry, loggingOut, onLo
       onNavigateDashboard={() => navigate('/dashboard')}
       onSelectClass={selectClass}
       onClearClass={() => selectClass('')}
+      onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
@@ -198,8 +202,58 @@ function TeacherExamRoute({ dashboard, loading, error, onRetry, loggingOut, onLo
   )
 }
 
-function TeacherWorkspace({ view }) {
-  const { isSignedIn, signOut } = useAuth()
+function TeacherProfileRoute({
+  dashboard,
+  loggingOut,
+  onLogout,
+  onProfileUpdated,
+  onPasswordChanged,
+  onUnauthorized,
+}) {
+  const navigate = useNavigate()
+  const classes = dashboard?.classes || []
+  const pendingReviewCount = classes
+    .filter((c) => !c.archived)
+    .reduce((sum, c) => sum + (c.pendingReviewCount || 0), 0)
+
+  return (
+    <TeacherShell
+      teacher={dashboard?.teacher}
+      classes={classes}
+      selectedClass={null}
+      pendingReviewCount={pendingReviewCount}
+      activeNav=""
+      breadcrumb={
+        <>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="cursor-pointer font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+          >
+            Giảng dạy
+          </button>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="font-semibold text-[var(--color-text-primary)]">Hồ sơ cá nhân</span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onSelectClass={(id) => navigate(`/classes/${id}`)}
+      onOpenProfile={() => navigate('/profile')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <ProfilePage
+        onBack={() => navigate('/dashboard')}
+        onProfileUpdated={onProfileUpdated}
+        onPasswordChanged={onPasswordChanged}
+        onUnauthorized={onUnauthorized}
+      />
+    </TeacherShell>
+  )
+}
+
+function TeacherWorkspace() {
+  const { isSignedIn, signOut, clearSession } = useAuth()
   const navigate = useNavigate()
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -207,6 +261,17 @@ function TeacherWorkspace({ view }) {
   const [reloadTick, setReloadTick] = useState(0)
   const [createOpen, setCreateOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [sessionExpiredModalOpen, setSessionExpiredModalOpen] = useState(false)
+  const passwordChangedPendingRef = useRef(false)
+  const expireTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (expireTimerRef.current) {
+        window.clearTimeout(expireTimerRef.current)
+      }
+    }
+  }, [])
 
   const handleLogout = useCallback(async () => {
     if (loggingOut) return
@@ -220,6 +285,48 @@ function TeacherWorkspace({ view }) {
       setLoggingOut(false)
     }
   }, [loggingOut, navigate, signOut])
+
+  const handlePasswordChanged = useCallback(() => {
+    passwordChangedPendingRef.current = true
+    if (expireTimerRef.current) {
+      window.clearTimeout(expireTimerRef.current)
+    }
+    expireTimerRef.current = window.setTimeout(() => {
+      setSessionExpiredModalOpen(true)
+    }, 2000)
+  }, [])
+
+  const handleReloginAfterPasswordChange = useCallback(() => {
+    passwordChangedPendingRef.current = false
+    setSessionExpiredModalOpen(false)
+    clearSession()
+    navigate('/login', { replace: true, state: { passwordChanged: true } })
+  }, [clearSession, navigate])
+
+  const handleUnauthorized = useCallback(async () => {
+    if (passwordChangedPendingRef.current) return
+    await signOut().catch(() => {})
+    navigate('/login', { replace: true })
+  }, [navigate, signOut])
+
+  const handleProfileUpdated = useCallback((updated) => {
+    setDashboard((prev) => {
+      if (!prev?.teacher) return prev
+      const words = (updated.fullName || '').trim().split(/\s+/).filter(Boolean)
+      const initials =
+        words.length >= 2
+          ? `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase()
+          : (updated.fullName || 'GV').slice(0, 2).toUpperCase()
+      return {
+        ...prev,
+        teacher: {
+          ...prev.teacher,
+          fullName: updated.fullName,
+          initials,
+        },
+      }
+    })
+  }, [])
 
   useEffect(() => {
     if (!isSignedIn) return undefined
@@ -236,6 +343,10 @@ function TeacherWorkspace({ view }) {
       .catch(async (err) => {
         if (!active) return
         if (err?.status === 401 || err?.status === 403) {
+          if (passwordChangedPendingRef.current) {
+            setLoading(false)
+            return
+          }
           await signOut().catch(() => {})
           navigate('/login', { replace: true })
           return
@@ -250,11 +361,6 @@ function TeacherWorkspace({ view }) {
 
   if (!isSignedIn) {
     return <Navigate replace to="/login" />
-  }
-
-  if (view === 'exams') {
-    return <TeacherExamRoute dashboard={dashboard} loading={loading} error={error}
-      onRetry={() => setReloadTick((n) => n + 1)} loggingOut={loggingOut} onLogout={handleLogout} />
   }
 
   const handleCreateClass = (newClass) => {
@@ -304,29 +410,71 @@ function TeacherWorkspace({ view }) {
 
   return (
     <>
-      {view === 'class-detail' ? (
-        <TeacherClassDetailRoute
-          dashboard={dashboard}
-          loading={loading}
-          loggingOut={loggingOut}
-          onLogout={handleLogout}
+      <Routes>
+        <Route
+          path="/dashboard"
+          element={
+            <TeacherDashboardRoute
+              dashboard={dashboard}
+              loading={loading}
+              error={error}
+              onRetry={() => setReloadTick((n) => n + 1)}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+              onOpenCreateClass={() => setCreateOpen(true)}
+            />
+          }
         />
-      ) : (
-        <TeacherDashboardRoute
-          dashboard={dashboard}
-          loading={loading}
-          error={error}
-          onRetry={() => setReloadTick((n) => n + 1)}
-          loggingOut={loggingOut}
-          onLogout={handleLogout}
-          onOpenCreateClass={() => setCreateOpen(true)}
+        <Route
+          path="/exams"
+          element={
+            <TeacherExamRoute
+              dashboard={dashboard}
+              loading={loading}
+              error={error}
+              onRetry={() => setReloadTick((n) => n + 1)}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+            />
+          }
         />
-      )}
+        <Route
+          path="/classes/:classId"
+          element={
+            <TeacherClassDetailRoute
+              dashboard={dashboard}
+              loading={loading}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+            />
+          }
+        />
+        <Route path="/classes/manage" element={<ClassroomManager />} />
+        <Route
+          path="/profile"
+          element={
+            <TeacherProfileRoute
+              dashboard={dashboard}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+              onProfileUpdated={handleProfileUpdated}
+              onPasswordChanged={handlePasswordChanged}
+              onUnauthorized={handleUnauthorized}
+            />
+          }
+        />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
 
       <CreateClassModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onCreate={handleCreateClassWithApi}
+      />
+
+      <SessionExpiredModal
+        open={sessionExpiredModalOpen}
+        onRelogin={handleReloginAfterPasswordChange}
       />
     </>
   )
@@ -338,18 +486,9 @@ export function App() {
       <AuthProvider role={portal.role}>
         <Routes>
           <Route path="/login" element={<LoginPage portal={portal} />} />
-          <Route path="/dashboard" element={<TeacherWorkspace view="dashboard" />} />
-          <Route path="/exams" element={<TeacherWorkspace view="exams" />} />
-          <Route path="/classes/:classId" element={<TeacherWorkspace view="class-detail" />} />
-          <Route path="/classes/manage" element={<TeacherClassesPage />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="/*" element={<TeacherWorkspace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
   )
-}
-
-function TeacherClassesPage() {
-  const { isSignedIn } = useAuth()
-  return isSignedIn ? <ClassroomManager /> : <Navigate to="/login" replace />
 }
