@@ -45,6 +45,14 @@ public class ExamVersionEntity {
 	@Column(name = "answer_key", nullable = false)
 	private String answerKey;
 
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "exam_layout")
+	private String examLayout;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "answer_explanations")
+	private String answerExplanations;
+
 	@Column(name = "approved_by")
 	private Long approvedBy;
 
@@ -60,13 +68,15 @@ public class ExamVersionEntity {
 	}
 
 	public void edit(String title, String instructions, String authoringPrompt, String sourceRefs,
-			String questions, String answerKey) {
+			String questions, String answerKey, String examLayout, String answerExplanations) {
 		this.title = title;
 		this.instructions = instructions;
 		this.authoringPrompt = authoringPrompt;
 		this.sourceRefs = sourceRefs;
 		this.questions = questions;
 		this.answerKey = answerKey;
+		this.examLayout = examLayout;
+		this.answerExplanations = answerExplanations;
 	}
 
 	public void approve(long teacherId, Instant now) {
@@ -100,6 +110,14 @@ public class ExamVersionEntity {
 
 	public String getAnswerKey() {
 		return answerKey;
+	}
+
+	public String getExamLayout() {
+		return examLayout;
+	}
+
+	public String getAnswerExplanations() {
+		return answerExplanations;
 	}
 
 	public Instant getApprovedAt() {
