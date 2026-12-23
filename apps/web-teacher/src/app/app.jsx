@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
+import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
 import { AuthProvider, LoginPage, useAuth } from '@wisefi/auth'
 import { dashboardApi } from '../features/dashboard/api/dashboard-api.js'
 import { CreateClassModal } from '../features/dashboard/components/create-class-modal.jsx'
@@ -9,6 +9,7 @@ import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.j
 import { TeacherDashboardPage } from '../features/dashboard/pages/teacher-dashboard-page.jsx'
 import { portal } from '../features/auth/portal.js'
 import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
+import { TeacherExamPage } from '../features/exams/pages/teacher-exam-page.jsx'
 
 function TeacherDashboardRoute({
   dashboard,
@@ -66,6 +67,7 @@ function TeacherDashboardRoute({
           loading={loading}
           onOpenClass={(classId) => navigate(`/classes/${classId}`)}
           onOpenCreateClass={onOpenCreateClass}
+          onOpenExam={() => navigate('/exams')}
           onOpenRecentTarget={(classId) => navigate(`/classes/${classId}`)}
         />
       )}
@@ -149,7 +151,49 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
         onBack={() => navigate('/dashboard')}
         onRetry={() => setDetailReloadTick((tick) => tick + 1)}
         onGenerateQr={async () => (await dashboardApi.getClassInviteQr(classId)).qrCodeDataUri}
+        onOpenExam={() => navigate(`/exams?classId=${classId}`)}
       />
+    </TeacherShell>
+  )
+}
+
+function TeacherExamRoute({ dashboard, loading, error, onRetry, loggingOut, onLogout }) {
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const classes = (dashboard?.classes || []).filter((classroom) => !classroom.archived)
+  const selectedClass = classes.find((classroom) => String(classroom.id) === searchParams.get('classId'))
+  const selectClass = (id) => setSearchParams(id ? { classId: id } : {}, { replace: true })
+
+  return (
+    <TeacherShell
+      teacher={dashboard?.teacher}
+      classes={classes}
+      selectedClass={selectedClass}
+      pendingReviewCount={classes.reduce((sum, classroom) => sum + (classroom.pendingReviewCount || 0), 0)}
+      activeNav="create"
+      breadcrumb={
+        <>
+          <Link className="text-[var(--color-text-muted)] hover:underline" to="/dashboard">Lớp học</Link>
+          {selectedClass && (
+            <>
+              <span aria-hidden="true" className="text-[#cbd5e1]">/</span>
+              <Link className="truncate text-[var(--color-text-muted)] hover:underline" to={`/classes/${selectedClass.id}`}>
+                {selectedClass.displayCode}
+              </Link>
+            </>
+          )}
+          <span aria-hidden="true" className="text-[#cbd5e1]">/</span>
+          <span className="whitespace-nowrap font-semibold" aria-current="page">Tạo đề</span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onSelectClass={selectClass}
+      onClearClass={() => selectClass('')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <TeacherExamPage classes={classes} selectedClass={selectedClass} onSelectClass={selectClass}
+        classesLoading={loading} classesError={error} onRetryClasses={onRetry} />
     </TeacherShell>
   )
 }
@@ -206,6 +250,11 @@ function TeacherWorkspace({ view }) {
 
   if (!isSignedIn) {
     return <Navigate replace to="/login" />
+  }
+
+  if (view === 'exams') {
+    return <TeacherExamRoute dashboard={dashboard} loading={loading} error={error}
+      onRetry={() => setReloadTick((n) => n + 1)} loggingOut={loggingOut} onLogout={handleLogout} />
   }
 
   const handleCreateClass = (newClass) => {
@@ -290,6 +339,7 @@ export function App() {
         <Routes>
           <Route path="/login" element={<LoginPage portal={portal} />} />
           <Route path="/dashboard" element={<TeacherWorkspace view="dashboard" />} />
+          <Route path="/exams" element={<TeacherWorkspace view="exams" />} />
           <Route path="/classes/:classId" element={<TeacherWorkspace view="class-detail" />} />
           <Route path="/classes/manage" element={<TeacherClassesPage />} />
           <Route path="*" element={<Navigate to="/login" replace />} />

@@ -1,0 +1,38 @@
+const REQUEST_TIMEOUT_MS = 5000
+const TEACHER_AUTH_STORAGE_KEY = 'wisefi.auth.teacher'
+
+function getAuthToken() {
+  try {
+    return window.sessionStorage.getItem(TEACHER_AUTH_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export async function teacherRequest(path, options = {}, { apiRoot = '/api/teacher', timeout = REQUEST_TIMEOUT_MS } = {}) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeout)
+  const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
+  try {
+    const token = getAuthToken()
+    const response = await fetch(`${apiRoot}/${path}`, {
+      ...options,
+      headers: {
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+      signal,
+    })
+    if (!response.ok) {
+      const body = await response.json().catch(() => null)
+      const error = new Error(body?.detail || body?.message || `HTTP ${response.status}`)
+      error.status = response.status
+      error.invalidFields = body?.invalidFields
+      throw error
+    }
+    return await response.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}

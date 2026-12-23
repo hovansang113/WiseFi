@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiLogo } from './wisefi-primitives.jsx'
 import iconDashboard from '../assets/icon-dashboard.svg'
@@ -13,7 +14,7 @@ import iconBell from '../assets/icon-bell.svg'
 
 const NAV_TEACHING = [
   { id: 'dashboard', label: 'Lớp học', icon: iconDashboard },
-  { id: 'create', label: 'Tạo đề & Giao bài', icon: iconCreate },
+  { id: 'create', label: 'Tạo đề', icon: iconCreate },
   { id: 'submissions', label: 'Bài nộp & Giám sát', icon: iconSubmissions },
   { id: 'grading', label: 'Chấm & Duyệt AI', icon: iconGrading },
 ]
@@ -31,11 +32,13 @@ export function TeacherShell({
   activeNav = 'dashboard',
   breadcrumb,
   onNavigateDashboard,
+  onClearClass = onNavigateDashboard,
   onSelectClass,
   onLogout,
   loggingOut = false,
   children,
 }) {
+  const navigate = useNavigate()
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const switcherRef = useRef(null)
@@ -64,6 +67,9 @@ export function TeacherShell({
     if (itemId === 'dashboard') {
       onNavigateDashboard?.()
     }
+    if (itemId === 'create' && activeNav !== 'create') {
+      navigate(selectedClass && !selectedClass.archived ? `/exams?classId=${selectedClass.id}` : '/exams')
+    }
   }
 
   return (
@@ -77,9 +83,10 @@ export function TeacherShell({
       )}
 
       <aside
+        id="teacher-workspace-menu"
         className={cn(
           'fixed inset-y-0 left-0 z-40 flex w-[240px] shrink-0 flex-col gap-5 border-r border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-5 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full',
+          mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible',
         )}
       >
         <button
@@ -102,6 +109,7 @@ export function TeacherShell({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => handleNavClick(item.id)}
                   className={cn(
                     'flex w-full cursor-pointer items-center justify-between rounded-[8px] px-[10px] py-[9px] text-left text-[13px] transition-colors',
@@ -175,6 +183,8 @@ export function TeacherShell({
               onClick={() => setMobileMenuOpen(true)}
               className="inline-flex size-8 items-center justify-center rounded-[8px] border border-[var(--color-border-default)] text-[var(--color-text-secondary)] lg:hidden"
               aria-label="Mở menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="teacher-workspace-menu"
             >
               <span className="text-[15px] leading-none">☰</span>
             </button>
@@ -200,7 +210,7 @@ export function TeacherShell({
                     type="button"
                     onClick={() => {
                       setSwitcherOpen(false)
-                      onNavigateDashboard?.()
+                      onClearClass?.()
                     }}
                     className={cn(
                       'flex w-full cursor-pointer items-center justify-between rounded-[8px] px-3 py-2 text-left text-[13px] transition-colors',
