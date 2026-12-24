@@ -2,6 +2,9 @@ package com.wisefi.api.exam.controller;
 
 import java.util.List;
 
+import com.wisefi.api.assignment.dto.AssignExamRequest;
+import com.wisefi.api.assignment.dto.response.AssignedExamResponse;
+import com.wisefi.api.assignment.service.ExamAssignmentService;
 import com.wisefi.api.exam.dto.request.GenerateExamRequest;
 import com.wisefi.api.exam.dto.request.SaveExamDraftRequest;
 import com.wisefi.api.exam.dto.response.ExamVersionResponse;
@@ -33,10 +36,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class TeacherExamController {
 	private final ExamGenerationService generation;
 	private final ExamDraftService drafts;
+	private final ExamAssignmentService assignments;
 
-	public TeacherExamController(ExamGenerationService generation, ExamDraftService drafts) {
+	public TeacherExamController(ExamGenerationService generation, ExamDraftService drafts,
+			ExamAssignmentService assignments) {
 		this.generation = generation;
 		this.drafts = drafts;
+		this.assignments = assignments;
 	}
 
 	@PostMapping(value = "/generate", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -76,6 +82,13 @@ public class TeacherExamController {
 	@PostMapping("/versions/{id}/approve")
 	public ExamVersionResponse approve(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
 		return drafts.approve(teacherId(jwt), id);
+	}
+
+	@PostMapping("/versions/{id}/assignments")
+	@ResponseStatus(HttpStatus.CREATED)
+	public List<AssignedExamResponse> assign(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+			@Valid @RequestBody AssignExamRequest request) {
+		return assignments.assign(teacherId(jwt), id, request);
 	}
 
 	private static long teacherId(Jwt jwt) {

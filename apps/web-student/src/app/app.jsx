@@ -22,6 +22,8 @@ import {
   savePendingJoinCode,
 } from '../features/dashboard/lib/join-code.js'
 import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
+import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
+import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { StudentDashboardPage } from '../features/dashboard/pages/student-dashboard-page.jsx'
 
@@ -184,6 +186,23 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
         ? 'results'
         : 'detail'
 
+  const isActiveExamEditor =
+    matchedAssignment?.mode === 'exam' &&
+    matchedAssignment?.status === 'in_progress' &&
+    matchedAssignment?.attemptId != null &&
+    targetScreen === 'editor'
+
+  const tabMonitoring = useExamTabMonitoring({
+    assignmentId: matchedAssignment?.id,
+    attemptId: matchedAssignment?.attemptId,
+    enabled: isActiveExamEditor && matchedAssignment?.monitorTab === true,
+  })
+  const cameraMonitoring = useExamCameraMonitoring({
+    assignmentId: matchedAssignment?.id,
+    attemptId: matchedAssignment?.attemptId,
+    enabled: isActiveExamEditor && matchedAssignment?.recordingRequired === true,
+  })
+
   return (
     <StudentShell
       student={dashboard?.student}
@@ -210,6 +229,7 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
       <AssignmentHandoffPage
         assignment={matchedAssignment}
         targetScreen={targetScreen}
+        tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
         loading={loading && !stateAssignment}
         onBackToClass={(classId) => navigate(`/classes/${classId}`)}
         onBackToDashboard={() => navigate('/dashboard')}
