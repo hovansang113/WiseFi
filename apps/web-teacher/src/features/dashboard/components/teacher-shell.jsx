@@ -34,6 +34,7 @@ export function TeacherShell({
   onNavigateDashboard,
   onClearClass = onNavigateDashboard,
   onSelectClass,
+  onOpenProfile,
   onLogout,
   loggingOut = false,
   children,
@@ -263,7 +264,9 @@ export function TeacherShell({
 
             <button
               type="button"
+              onClick={() => onOpenProfile?.()}
               className="flex cursor-pointer items-center gap-2 rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] py-1 pl-1.5 pr-[10px] transition-colors hover:bg-[var(--color-bg-subtle)]"
+              aria-label="Mở hồ sơ giáo viên"
             >
               <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-teacher-soft)] text-[11px] font-semibold text-[var(--color-text-teacher)]">
                 {initials}

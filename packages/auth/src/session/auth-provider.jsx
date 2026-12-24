@@ -63,8 +63,13 @@ export function AuthProvider({ role, children }) {
     setAuth({ session: null, checkingSession: false })
   }
 
+  function clearSession() {
+    storeSession(storageKey, null)
+    setAuth({ session: null, checkingSession: false })
+  }
+
   return (
-    <AuthContext value={{ isSignedIn: Boolean(session), signIn, signOut }}>
+    <AuthContext value={{ isSignedIn: Boolean(session), checkingSession, signIn, signOut, clearSession }}>
       {checkingSession ? <p className="auth-session-loading" role="status">Đang kiểm tra phiên…</p> : children}
     </AuthContext>
   )
