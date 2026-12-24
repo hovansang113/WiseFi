@@ -15,6 +15,10 @@ function localDateTimeMinimum() {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+function getMockAssignedClassIds(assignments, versionId) {
+  return (assignments[versionId] || []).flatMap((entry) => entry.classroomIds)
+}
+
 function displayError(error) {
   if (error.name === 'AbortError') return 'Máy chủ phản hồi quá lâu. Bạn có thể thử lại.'
   if (error.status === 401) return 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'
@@ -35,8 +39,8 @@ export function TeacherExamPage({
   const [library, setLibrary] = useState({ loading: true, items: [] })
   const [page, setPage] = useState(0)
   const [refresh, setRefresh] = useState(0)
+  const [mockAssignments, setMockAssignments] = useState({})
   const [assignmentTarget, setAssignmentTarget] = useState(null)
-  const [assignmentError, setAssignmentError] = useState('')
   const preview = useRef(null)
   const librarySection = useRef(null)
   const feedback = useRef(null)
@@ -93,19 +97,22 @@ export function TeacherExamPage({
     })
   }
 
-  async function assignExam(request) {
+  function assignExam(request) {
     if (!assignmentTarget || action) return
-    setAction('assign')
-    setAssignmentError('')
-    try {
-      const created = await examsApi.assign(assignmentTarget.versionId, request)
-      setAssignmentTarget(null)
-      setNotice({ message: `Đã giao đề cho ${created.length} lớp.`, nearPreview: false })
-    } catch (error) {
-      setAssignmentError(displayError(error))
-    } finally {
-      setAction('')
-    }
+    const versionId = assignmentTarget.versionId
+    const existing = mockAssignments[versionId] || []
+    const alreadyAssigned = new Set(existing.flatMap((entry) => entry.classroomIds))
+    const newClassIds = request.classroomIds.filter((classId) => !alreadyAssigned.has(classId))
+    if (!newClassIds.length) return
+    setMockAssignments((current) => ({
+      ...current,
+      [versionId]: [...(current[versionId] || []), { ...request, classroomIds: newClassIds }],
+    }))
+    setAssignmentTarget(null)
+    setNotice({
+      message: `Đã mô phỏng giao đề cho ${newClassIds.length} lớp. Chưa lưu lên máy chủ hoặc hiển thị cho học sinh.`,
+      nearPreview: false,
+    })
   }
 
   function renderNotice(nearPreview) {
@@ -169,19 +176,31 @@ export function TeacherExamPage({
         )}
         {library.items.length > 0 && (
           <ul className="exam-library">
-            {library.items.map((item) => (
-              <li className="exam-library-row" key={item.versionId}>
-                <button className="exam-library-open" type="button" disabled={Boolean(action)} aria-current={item.versionId === draft?.versionId || undefined}
-                  onClick={() => run('open', () => examsApi.get(item.versionId))}>
-                  <span>{item.title}</span>
-                  <WiseFiBadge tone={item.approvedAt ? 'green' : 'gray'}>
-                    {item.approvedAt ? 'Đã duyệt' : 'Bản nháp'}
-                  </WiseFiBadge>
-                </button>
-                {item.approvedAt && <WiseFiButton className="exam-library-assign" type="button" variant="soft" disabled={Boolean(action)}
-                  onClick={() => { setAssignmentError(''); setAssignmentTarget(item) }}>Giao bài</WiseFiButton>}
-              </li>
-            ))}
+            {library.items.map((item) => {
+              const assignedClassIds = getMockAssignedClassIds(mockAssignments, item.versionId)
+              const allClassesAssigned = classes.length > 0 && assignedClassIds.length >= classes.length
+              return (
+                <li className="exam-library-row" key={item.versionId}>
+                  <button className="exam-library-open" type="button" disabled={Boolean(action)} aria-current={item.versionId === draft?.versionId || undefined}
+                    onClick={() => run('open', () => examsApi.get(item.versionId))}>
+                    <span>{item.title}</span>
+                    <WiseFiBadge tone={item.approvedAt ? 'green' : 'gray'}>
+                      {item.approvedAt ? 'Đã duyệt' : 'Bản nháp'}
+                    </WiseFiBadge>
+                  </button>
+                  {item.approvedAt && <>
+                    {assignedClassIds.length > 0 && (
+                      <span className="exam-library-mock-status">Mô phỏng · {assignedClassIds.length} lớp</span>
+                    )}
+                    <WiseFiButton className="exam-library-assign" type="button" variant="soft"
+                      disabled={Boolean(action) || allClassesAssigned}
+                      onClick={() => setAssignmentTarget(item)}>
+                      {allClassesAssigned ? 'Đã giao tất cả' : assignedClassIds.length ? 'Giao thêm' : 'Giao bài'}
+                    </WiseFiButton>
+                  </>}
+                </li>
+              )
+            })}
           </ul>
         )}
         {(page > 0 || library.items.length === PAGE_SIZE) && (
@@ -195,19 +214,22 @@ export function TeacherExamPage({
         )}
       </section>
       {assignmentTarget && <AssignExamDialog exam={assignmentTarget} classes={classes} classesLoading={classesLoading}
-        classesError={classesError} assignmentError={assignmentError} busy={action === 'assign'} onRetryClasses={onRetryClasses}
+        classesError={classesError} assignedClassIds={getMockAssignedClassIds(mockAssignments, assignmentTarget.versionId)}
+        busy={Boolean(action)} onRetryClasses={onRetryClasses}
         onCancel={() => { if (!action) setAssignmentTarget(null) }} onSubmit={assignExam} />}
     </div>
   )
 }
 
-function AssignExamDialog({ exam, classes, classesLoading, classesError, assignmentError, busy, onRetryClasses, onCancel, onSubmit }) {
+function AssignExamDialog({ exam, classes, classesLoading, classesError, assignedClassIds, busy, onRetryClasses, onCancel, onSubmit }) {
   const dialog = useRef(null)
   const [mode, setMode] = useState('EXAM')
   const [selectedClassIds, setSelectedClassIds] = useState([])
   const [classError, setClassError] = useState('')
   const isExam = mode === 'EXAM'
-  const allClassesSelected = classes.length > 0 && selectedClassIds.length === classes.length
+  const availableClasses = classes.filter((classroom) => !assignedClassIds.includes(classroom.id))
+  const allClassesSelected = availableClasses.length > 0
+    && availableClasses.every((classroom) => selectedClassIds.includes(classroom.id))
 
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal()
@@ -245,7 +267,9 @@ function AssignExamDialog({ exam, classes, classesLoading, classesError, assignm
           </div>
           <button type="button" className="exam-assignment-close" aria-label="Đóng" autoFocus disabled={busy} onClick={onCancel}>×</button>
         </header>
-        {assignmentError && <p className="exam-notice exam-notice--error" role="alert">{assignmentError}</p>}
+        <p className="exam-assignment-mock-note" role="note">
+          Bản mô phỏng: thao tác này chưa lưu lên máy chủ và học sinh chưa thấy đề.
+        </p>
         <form onSubmit={submit} className="exam-stack">
           <fieldset className="exam-stack" disabled={busy}>
             <div className="exam-assignment-section">
@@ -280,8 +304,8 @@ function AssignExamDialog({ exam, classes, classesLoading, classesError, assignm
             <fieldset className="exam-assignment-classes">
               <div className="exam-assignment-section-heading">
                 <div><h3>Chọn lớp <span aria-hidden="true">*</span></h3><p>{selectedClassIds.length} lớp được chọn</p></div>
-                {classes.length > 1 && <button type="button" className="exam-assignment-text-button"
-                  onClick={() => { setSelectedClassIds(allClassesSelected ? [] : classes.map((classroom) => classroom.id)); setClassError('') }}>
+                {availableClasses.length > 1 && <button type="button" className="exam-assignment-text-button"
+                  onClick={() => { setSelectedClassIds(allClassesSelected ? [] : availableClasses.map((classroom) => classroom.id)); setClassError('') }}>
                   {allClassesSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
                 </button>}
               </div>
@@ -289,21 +313,26 @@ function AssignExamDialog({ exam, classes, classesLoading, classesError, assignm
               {classesError && <div className="exam-actions"><p className="exam-muted" role="alert">{classesError}</p>
                 <WiseFiButton type="button" variant="outline" onClick={onRetryClasses}>Tải lại lớp</WiseFiButton></div>}
               {!classesLoading && !classesError && classes.length === 0 && <p className="exam-muted">Bạn chưa có lớp để giao đề.</p>}
-              {classes.map((classroom) => <label key={classroom.id}>
-                <input name="classIds" type="checkbox" value={classroom.id}
-                  checked={selectedClassIds.includes(classroom.id)}
-                  onChange={(event) => {
-                    setSelectedClassIds((current) => event.target.checked
-                      ? [...current, classroom.id]
-                      : current.filter((id) => id !== classroom.id))
-                    setClassError('')
-                  }} />
-                <span className="exam-assignment-class-name">
-                  <strong>{classroom.displayCode || classroom.name}</strong>
-                  {classroom.displayCode && classroom.name && <small>{classroom.name}</small>}
-                </span>
-                <small>{classroom.studentCount} học viên</small>
-              </label>)}
+              {classes.map((classroom) => {
+                const assigned = assignedClassIds.includes(classroom.id)
+                return (
+                  <label key={classroom.id}>
+                    <input name="classIds" type="checkbox" value={classroom.id}
+                      checked={assigned || selectedClassIds.includes(classroom.id)} disabled={assigned}
+                      onChange={(event) => {
+                        setSelectedClassIds((current) => event.target.checked
+                          ? [...current, classroom.id]
+                          : current.filter((id) => id !== classroom.id))
+                        setClassError('')
+                      }} />
+                    <span className="exam-assignment-class-name">
+                      <strong>{classroom.displayCode || classroom.name}</strong>
+                      {classroom.displayCode && classroom.name && <small>{classroom.name}</small>}
+                    </span>
+                    <small>{assigned ? 'Đã giao (mô phỏng)' : `${classroom.studentCount} học viên`}</small>
+                  </label>
+                )
+              })}
               {classError && <p className="exam-notice exam-notice--error" role="alert">{classError}</p>}
             </fieldset>
             <div className="exam-assignment-settings-grid">

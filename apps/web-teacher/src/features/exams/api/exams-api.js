@@ -27,5 +27,4 @@ export const examsApi = {
       : teacherRequest(EXAMS_PATH, json('POST', body))
   },
   approve: (id) => teacherRequest(`${EXAMS_PATH}/versions/${id}/approve`, { method: 'POST' }),
-  assign: (id, request) => teacherRequest(`${EXAMS_PATH}/versions/${id}/assignments`, json('POST', request)),
 }

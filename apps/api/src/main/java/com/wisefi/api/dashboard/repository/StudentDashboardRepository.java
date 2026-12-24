@@ -33,9 +33,6 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 		Integer getDurationSeconds();
 
 		Instant getAssignedAt();
-
-		Instant getDueAt();
-
 		Long getAttemptId();
 
 		String getAttemptStatus();
@@ -80,7 +77,6 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 				a.mode as mode,
 				a.durationSeconds as durationSeconds,
 				a.assignedAt as assignedAt,
-				a.dueAt as dueAt,
 				att.id as attemptId,
 				att.status as attemptStatus,
 				res.gradingStatus as gradingStatus,
@@ -104,7 +100,6 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 				a.mode as mode,
 				a.durationSeconds as durationSeconds,
 				a.assignedAt as assignedAt,
-				a.dueAt as dueAt,
 				att.id as attemptId,
 				att.status as attemptStatus,
 				res.gradingStatus as gradingStatus,

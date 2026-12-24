@@ -124,8 +124,7 @@ public class StudentDashboardService {
 				status,
 				row.getAttemptId(),
 				score,
-				row.getAssignedAt(),
-				row.getDueAt()
+				row.getAssignedAt()
 		);
 	}
 

@@ -528,6 +528,12 @@
   flex: 0 0 auto;
 }
 
+.exam-library-mock-status {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
 .exam-assignment-dialog {
   width: min(100%, 680px);
   max-height: min(90vh, 850px);
@@ -542,6 +548,16 @@
 
 .exam-assignment-dialog::backdrop {
   background: rgb(15 23 42 / 48%);
+}
+
+.exam-assignment-mock-note {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-teacher);
+  border-radius: 9px;
+  background: var(--color-bg-teacher-soft);
+  color: var(--color-text-teacher);
+  font-size: 0.8125rem;
 }
 
 .exam-assignment-heading,

@@ -67,8 +67,6 @@ CREATE TABLE assignments (
     duration_seconds INTEGER,
     monitor_tab BOOLEAN NOT NULL DEFAULT FALSE,
     recording_required BOOLEAN NOT NULL DEFAULT FALSE,
-    due_at TIMESTAMP(6) WITH TIME ZONE,
-    rubric_code VARCHAR(32) NOT NULL DEFAULT 'general',
     assigned_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

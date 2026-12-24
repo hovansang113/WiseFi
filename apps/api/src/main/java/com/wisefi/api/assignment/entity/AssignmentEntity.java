@@ -28,39 +28,11 @@ public class AssignmentEntity {
 	@Column(name = "duration_seconds")
 	private Integer durationSeconds;
 
-	@Column(name = "monitor_tab", nullable = false)
-	private boolean monitorTab;
-
-	@Column(name = "recording_required", nullable = false)
-	private boolean recordingRequired;
-
-	@Column(name = "due_at")
-	private Instant dueAt;
-
-	@Column(name = "rubric_code", nullable = false, length = 32)
-	private String rubric;
-
 	@Column(name = "assigned_at", nullable = false, insertable = false, updatable = false)
 	private Instant assignedAt;
 
 	protected AssignmentEntity() {
 	}
-
-	public AssignmentEntity(long classroomId, long examVersionId, long assignedBy, String mode,
-			Integer durationSeconds, boolean monitorTab, boolean recordingRequired, Instant dueAt, String rubric) {
-		this.classroomId = classroomId;
-		this.examVersionId = examVersionId;
-		this.assignedBy = assignedBy;
-		this.mode = mode;
-		this.durationSeconds = durationSeconds;
-		this.monitorTab = monitorTab;
-		this.recordingRequired = recordingRequired;
-		this.dueAt = dueAt;
-		this.rubric = rubric;
-	}
-
-	@Column(name = "assigned_by", nullable = false)
-	private long assignedBy;
 
 	public Long getId() {
 		return id;
@@ -80,22 +52,6 @@ public class AssignmentEntity {
 
 	public Integer getDurationSeconds() {
 		return durationSeconds;
-	}
-
-	public boolean isMonitorTab() {
-		return monitorTab;
-	}
-
-	public boolean isRecordingRequired() {
-		return recordingRequired;
-	}
-
-	public Instant getDueAt() {
-		return dueAt;
-	}
-
-	public String getRubric() {
-		return rubric;
 	}
 
 	public Instant getAssignedAt() {
