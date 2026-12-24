@@ -10,6 +10,8 @@ export const STATUS_META = {
   NOT_STARTED: { label: 'Chờ làm', tone: 'blue' },
   IN_PROGRESS: { label: 'Đang làm dở', tone: 'amber' },
   SUBMITTED: { label: 'Chờ duyệt', tone: 'gray' },
+  TIMED_OUT: { label: 'Chờ duyệt', tone: 'gray' },
+  timed_out: { label: 'Chờ duyệt', tone: 'gray' },
   RESULTS_AVAILABLE: { label: 'Đã công bố', tone: 'green' },
   PUBLISHED: { label: 'Đã công bố', tone: 'green' },
   published: { label: 'Đã công bố', tone: 'green' },
@@ -24,6 +26,7 @@ export function normalizeAssignmentStatus(status) {
     case 'IN_PROGRESS':
       return 'in_progress'
     case 'SUBMITTED':
+    case 'TIMED_OUT':
       return 'submitted'
     case 'RESULTS_AVAILABLE':
     case 'PUBLISHED':
@@ -66,17 +69,14 @@ function resolveAssignmentAction(item) {
       return {
         label: 'Xem chi tiết →',
         variant: 'outline',
-        target: `/assignments/${item.id}`,
+        target: `/assignments/${item.id}/submitted`,
       }
     case 'not_started':
     default:
       return {
         label: 'Làm bài →',
         variant: 'primary',
-        target:
-          item.mode === 'exam'
-            ? `/assignments/${item.id}/pre-exam`
-            : `/assignments/${item.id}/editor`,
+        target: `/assignments/${item.id}/pre-exam`,
       }
   }
 }

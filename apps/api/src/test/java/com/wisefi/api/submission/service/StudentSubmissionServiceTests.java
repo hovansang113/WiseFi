@@ -1,0 +1,151 @@
+package com.wisefi.api.submission.service;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
+
+import com.wisefi.api.submission.repository.StudentSubmissionRepository;
+import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class StudentSubmissionServiceTests {
+	private StudentSubmissionRepository repository;
+	private StudentSubmissionService service;
+
+	@BeforeEach
+	void setUp() {
+		repository = mock(StudentSubmissionRepository.class);
+		service = new StudentSubmissionService(repository, new ObjectMapper());
+	}
+
+	@Test
+	void manualSubmissionShowsSuccessfullySubmittedAndHidesAiDraftScoresWhileWaitingForTeacher() {
+		Instant submittedAt = Instant.parse("2026-12-24T04:15:00Z");
+		var row = new SubmissionRow(
+				504L,
+				102L,
+				"IELTS-F1 · IELTS Foundation",
+				"Lê Thanh Nam",
+				"Mock Test Week 3",
+				"exam",
+				9003L,
+				"submitted",
+				Instant.parse("2026-12-24T03:30:00Z"),
+				Instant.parse("2026-12-24T04:15:00Z"),
+				submittedAt,
+				"processing",
+				new BigDecimal("7.8"),
+				15,
+				5,
+				0,
+				"{\"q1\":{\"draftScore\":7.8,\"comment\":\"AI draft comment\"}}",
+				"[{\"topic\":\"Grammar\",\"accuracy\":0.75}]",
+				null
+		);
+		when(repository.findSubmissionForStudent(7L, 504L)).thenReturn(Optional.of(row));
+
+		var status = service.getSubmissionStatus(7L, 504L).orElseThrow();
+
+		assertEquals("submitted", status.submissionState());
+		assertEquals("Successfully Submitted", status.headlineStatus());
+		assertEquals("Waiting for teacher to review results", status.reviewStatusMessage());
+		assertEquals(submittedAt, status.submittedAt());
+		assertFalse(status.autoSubmitted());
+		assertFalse(status.teacherApproved());
+		assertNull(status.publishedScore());
+		assertNull(status.correctCount());
+		assertNull(status.incorrectCount());
+		assertNull(status.blankCount());
+		assertNull(status.publishedItemResults());
+		assertNull(status.publishedTopicAnalysis());
+	}
+
+	@Test
+	void timedOutAttemptShowsAutoSubmittedWithCutoffTimestampAndStillHidesUnreviewedDraft() {
+		Instant cutoffAt = Instant.parse("2026-12-24T05:00:00Z");
+		Instant submittedAt = Instant.parse("2026-12-24T05:00:01Z");
+		var row = new SubmissionRow(
+				506L,
+				101L,
+				"ENG-10A · Tiếng Anh 10",
+				"Đinh Thị Mừng",
+				"Timed Unit 5 Exam",
+				"exam",
+				9005L,
+				"timed_out",
+				Instant.parse("2026-12-24T04:30:00Z"),
+				cutoffAt,
+				submittedAt,
+				"queued",
+				new BigDecimal("6.5"),
+				null,
+				null,
+				null,
+				null,
+				null,
+				null
+		);
+		when(repository.findSubmissionForStudent(7L, 506L)).thenReturn(Optional.of(row));
+
+		var status = service.getSubmissionStatus(7L, 506L).orElseThrow();
+
+		assertEquals("auto_submitted", status.submissionState());
+		assertEquals("Time's up — Assignment auto-submitted", status.headlineStatus());
+		assertEquals("Waiting for teacher to review results", status.reviewStatusMessage());
+		assertTrue(status.autoSubmitted());
+		assertEquals(cutoffAt, status.cutoffAt());
+		assertEquals(submittedAt, status.submittedAt());
+		assertNull(status.publishedScore());
+	}
+
+	@Test
+	void teacherApprovedSubmissionTransitionsToResultsAvailableWithDetailedBreakdown() {
+		Instant submittedAt = Instant.parse("2026-12-23T09:00:00Z");
+		Instant gradedAt = Instant.parse("2026-12-24T02:00:00Z");
+		var row = new SubmissionRow(
+				502L,
+				101L,
+				"ENG-10A · Tiếng Anh 10",
+				"Đinh Thị Mừng",
+				"Dream Volunteer Project",
+				"practice",
+				9001L,
+				"submitted",
+				Instant.parse("2026-12-23T08:30:00Z"),
+				null,
+				submittedAt,
+				"ready",
+				new BigDecimal("8.54"),
+				8,
+				2,
+				0,
+				"{\"q1\":{\"correct\":true,\"feedback\":\"Strong thesis and clear examples.\"}}",
+				"[{\"topic\":\"Coherence\",\"mastery\":\"strong\"}]",
+				gradedAt
+		);
+		when(repository.findSubmissionForStudent(7L, 502L)).thenReturn(Optional.of(row));
+
+		var status = service.getSubmissionStatus(7L, 502L).orElseThrow();
+
+		assertEquals("results_available", status.submissionState());
+		assertEquals("Results Available", status.headlineStatus());
+		assertTrue(status.teacherApproved());
+		assertEquals(new BigDecimal("8.5"), status.publishedScore());
+		assertEquals(8, status.correctCount());
+		assertEquals(2, status.incorrectCount());
+		assertEquals(0, status.blankCount());
+		assertEquals(gradedAt, status.gradedAt());
+		assertNotNull(status.publishedItemResults());
+		assertNotNull(status.publishedTopicAnalysis());
+	}
+}
