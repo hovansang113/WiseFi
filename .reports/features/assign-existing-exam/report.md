@@ -2,10 +2,10 @@
 
 - Type: feature
 - Scope: Full-stack
-- Branch: `feature/proctoring-tab-monitor` (isolated branch creation was blocked by read-only `.git` metadata)
+- Branch: `feature/assign-existing-exam`
 - Slug: `assign-existing-exam`
-- Date: 2026-12-23
-- Status: Partial
+- Date: 2026-12-24
+- Status: Done
 
 ## 1. Requirement
 
@@ -22,7 +22,7 @@ Allow a teacher to assign an already created exam from `/exams` to one or more c
 | 5 | Optional due date is stored and visible to enrolled students | Done | Student dashboard assignment data includes `dueAt`. |
 | 6 | Each assignment has exactly one valid rubric | Done | Selects one of the existing `general`, `knowledge`, or `skills` rubric keys. |
 | 7 | Reject duplicate exam assignment to the same class without partial writes | Done | Returns conflict; transaction protects multi-class writes. |
-| 8 | Backend compile and tests verified | Partial | Frontend build passed. Gradle wrapper could not download its distribution because outbound network access was denied; tests were not run. |
+| 8 | Backend compile and tests verified | Done | The requested integration test passed after aligning its H2 schema with the V7 assignment columns. |
 
 ## 3. Implementation Summary
 
@@ -52,6 +52,7 @@ Allow a teacher to assign an already created exam from `/exams` to one or more c
 | Modified | `apps/web-teacher/src/features/exams/pages/teacher-exam-page.css` | Styles assignment list and dialog. |
 | Added | `spec/features/assign-existing-exam.md` | Feature behavior and API contract. |
 | Modified | `spec/INDEX.md` | Links the feature spec. |
+| Modified | `apps/api/src/test/resources/student-join-test-schema.sql` | Adds the assignment deadline and rubric columns used by student dashboard queries. |
 
 The pre-existing uncommitted proctoring hook and report were preserved and not edited.
 
@@ -66,12 +67,13 @@ The pre-existing uncommitted proctoring hook and report were preserved and not e
 
 - Command: `apps/web-teacher/node_modules/.bin/vite.cmd build`
 - Result: Passed.
-- Backend compile command: `apps/api/gradlew.bat compileJava`
-- Result: Blocked while downloading Gradle 9.9.4 (`Permission denied: getsockopt`).
+- Backend compile command: `apps/api/gradlew.bat test --tests "com.wisefi.api.class_management.StudentJoinClassIntegrationTests"`
+- Result: Passed; Gradle compiled main and test sources before running the integration tests.
 
 ### Tests
 
-- Not run.
+- Command: `apps/api/gradlew.bat test --tests "com.wisefi.api.class_management.StudentJoinClassIntegrationTests"`
+- Result: Passed, 2 tests with 0 failures. The first run reproduced an H2 schema mismatch (`DUE_AT` missing); adding the V7 columns to the test schema fixed it.
 
 ### Static checks
 
@@ -79,6 +81,4 @@ The pre-existing uncommitted proctoring hook and report were preserved and not e
 
 ## 7. Open Issues / Follow-ups
 
-- Backend compilation remains unverified until Gradle 9.9.4 is available in the wrapper cache or network access is available.
 - Rubric attachment uses the existing three rubric keys; this feature does not add editable rubric criteria.
-- Git could not create `feature/assign-existing-exam` because writes to `.git/refs` are denied, so changes remain on the current branch.
