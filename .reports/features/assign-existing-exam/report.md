@@ -30,10 +30,11 @@ Allow a teacher to assign a saved, approved exam to one or more classes and have
 - Restored Flyway V7 and updated the student join integration test schema.
 - Student dashboard projections now include deadline and monitoring flags; student exam monitoring follows each assignment's saved settings.
 - Replaced mock success with an API-backed success toast.
+- Restyled the assignment dialog with clearer mode cards, Exam settings, selected-class count, select-all control, and responsive settings columns. Kept the saved-exam action aligned with its row.
 
 ## 4. Verification
 
-- `npm run build` in `apps/web-teacher`: passed.
+- `npm run build` in `apps/web-teacher`: passed after the assignment UI restyle.
 - `npm run build` in `apps/web-student`: passed.
 - `git diff --check`: passed.
 - `apps/api/gradlew.bat test --tests "com.wisefi.api.class_management.StudentJoinClassIntegrationTests"`: blocked before test execution while downloading Gradle 9.9.4 (`Permission denied: getsockopt`).
@@ -42,6 +43,7 @@ Allow a teacher to assign a saved, approved exam to one or more classes and have
 ## 5. Evidence
 
 - Detailed acceptance and verification evidence: [evidence.md](evidence.md).
+- Screenshot-based browser verification is still pending.
 
 ## 6. Open Issues / Follow-ups
 
