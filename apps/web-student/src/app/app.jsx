@@ -23,6 +23,7 @@ import {
 } from '../features/dashboard/lib/join-code.js'
 import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
 import { PreExamPage } from '../features/pre-exam/pages/pre-exam-page.jsx'
+import { SubmissionStatusPage } from '../features/submission/pages/submission-status-page.jsx'
 import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
 import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
@@ -185,7 +186,9 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUn
       ? 'editor'
       : location.pathname.endsWith('/results')
         ? 'results'
-        : 'detail'
+        : location.pathname.endsWith('/submitted') || location.pathname.endsWith('/submission')
+          ? 'submitted'
+          : 'detail'
 
   const isActiveExamEditor =
     matchedAssignment?.mode === 'exam' &&
@@ -241,19 +244,39 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUn
             })
           }
           onOpenSubmission={() =>
-            navigate(`/assignments/${assignmentId}`, {
+            navigate(`/assignments/${assignmentId}/submitted`, {
               state: { assignment: matchedAssignment },
             })
           }
           onBackToClass={(classId) => navigate(`/classes/${classId}`)}
           onBackToDashboard={() => navigate('/dashboard')}
         />
-      ) : (
+      ) : targetScreen === 'editor' ? (
         <AssignmentHandoffPage
           assignment={matchedAssignment}
           targetScreen={targetScreen}
           tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
           loading={loading && !stateAssignment}
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+        />
+      ) : (
+        <SubmissionStatusPage
+          assignmentId={assignmentId}
+          initialAssignment={matchedAssignment}
+          routeHints={location.state || {}}
+          viewMode={targetScreen === 'results' ? 'results' : 'confirmation'}
+          onUnauthorized={onUnauthorized}
+          onOpenDetailedResults={() =>
+            navigate(`/assignments/${assignmentId}/results`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
+          onOpenPreExam={() =>
+            navigate(`/assignments/${assignmentId}/pre-exam`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
           onBackToClass={(classId) => navigate(`/classes/${classId}`)}
           onBackToDashboard={() => navigate('/dashboard')}
         />
