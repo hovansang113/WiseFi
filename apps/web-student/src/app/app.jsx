@@ -21,6 +21,7 @@ import {
   normalizeJoinCode,
   savePendingJoinCode,
 } from '../features/dashboard/lib/join-code.js'
+import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
 import { PreExamPage } from '../features/pre-exam/pages/pre-exam-page.jsx'
 import { SubmissionStatusPage } from '../features/submission/pages/submission-status-page.jsx'
 import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
