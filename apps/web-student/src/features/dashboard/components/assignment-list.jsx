@@ -73,10 +73,7 @@ function resolveAssignmentAction(item) {
       return {
         label: 'Làm bài →',
         variant: 'primary',
-        target:
-          item.mode === 'exam'
-            ? `/assignments/${item.id}/pre-exam`
-            : `/assignments/${item.id}/editor`,
+        target: `/assignments/${item.id}/pre-exam`,
       }
   }
 }

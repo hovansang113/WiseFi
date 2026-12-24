@@ -22,6 +22,7 @@ import {
   savePendingJoinCode,
 } from '../features/dashboard/lib/join-code.js'
 import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
+import { PreExamPage } from '../features/pre-exam/pages/pre-exam-page.jsx'
 import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
 import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
@@ -167,7 +168,7 @@ function StudentClassDetailRoute({
   )
 }
 
-function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
+function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUnauthorized }) {
   const { assignmentId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -226,14 +227,37 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
-      <AssignmentHandoffPage
-        assignment={matchedAssignment}
-        targetScreen={targetScreen}
-        tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
-        loading={loading && !stateAssignment}
-        onBackToClass={(classId) => navigate(`/classes/${classId}`)}
-        onBackToDashboard={() => navigate('/dashboard')}
-      />
+      {targetScreen === 'pre-exam' ? (
+        <PreExamPage
+          assignmentId={assignmentId}
+          initialAssignment={matchedAssignment}
+          onUnauthorized={onUnauthorized}
+          onStartEditor={(readyInfo, meta) =>
+            navigate(`/assignments/${assignmentId}/editor`, {
+              state: {
+                assignment: { ...(matchedAssignment || {}), ...readyInfo },
+                cameraReadinessVerified: Boolean(meta?.cameraReadinessVerified),
+              },
+            })
+          }
+          onOpenSubmission={() =>
+            navigate(`/assignments/${assignmentId}`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+        />
+      ) : (
+        <AssignmentHandoffPage
+          assignment={matchedAssignment}
+          targetScreen={targetScreen}
+          tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
+          loading={loading && !stateAssignment}
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+        />
+      )}
     </StudentShell>
   )
 }
@@ -391,6 +415,7 @@ function StudentWorkspace() {
               loading={loading}
               loggingOut={loggingOut}
               onLogout={handleLogout}
+              onUnauthorized={handleUnauthorized}
             />
           }
         />
