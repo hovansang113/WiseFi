@@ -28,6 +28,7 @@ import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-
 import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { StudentDashboardPage } from '../features/dashboard/pages/student-dashboard-page.jsx'
+import { WritingEditorPage } from '../features/writing/pages/writing-editor-page.jsx'
 import { ProfilePage } from '../features/profile/pages/profile-page.jsx'
 
 function StudentDashboardRoute({
@@ -256,13 +257,20 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUn
           onBackToDashboard={() => navigate('/dashboard')}
         />
       ) : targetScreen === 'editor' ? (
-        <AssignmentHandoffPage
+        <WritingEditorPage
+          assignmentId={assignmentId}
           assignment={matchedAssignment}
-          targetScreen={targetScreen}
+          student={dashboard?.student}
           tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
-          loading={loading && !stateAssignment}
+          loadingAssignment={loading && !stateAssignment}
           onBackToClass={(classId) => navigate(`/classes/${classId}`)}
           onBackToDashboard={() => navigate('/dashboard')}
+          onUnauthorized={onUnauthorized}
+          onSubmitted={() =>
+            navigate(`/assignments/${assignmentId}/submitted`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
         />
       ) : (
         <SubmissionStatusPage

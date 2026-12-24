@@ -55,7 +55,7 @@ function resolveAssignmentAction(item) {
   switch (normalizeAssignmentStatus(item.status)) {
     case 'in_progress':
       return {
-        label: 'Tiếp tục làm →',
+        label: 'Tiếp tục làm bài →',
         variant: 'soft',
         target: `/assignments/${item.id}/editor`,
       }

@@ -84,7 +84,7 @@ public class StudentPreExamService {
 		);
 	}
 
-	WordRange extractWordRange(String examLayoutJson, String questionsJson) {
+	public WordRange extractWordRange(String examLayoutJson, String questionsJson) {
 		if (questionsJson != null && !questionsJson.isBlank()) {
 			try {
 				JsonNode questions = mapper.readTree(questionsJson);
@@ -188,6 +188,6 @@ public class StudentPreExamService {
 		return rawName.trim();
 	}
 
-	record WordRange(Integer min, Integer max) {
+	public record WordRange(Integer min, Integer max) {
 	}
 }
