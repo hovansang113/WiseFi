@@ -36,6 +36,7 @@ export function TeacherExamPage({
   const [dirty, setDirty] = useState(false)
   const [action, setAction] = useState('')
   const [notice, setNotice] = useState(null)
+  const [toast, setToast] = useState(null)
   const [library, setLibrary] = useState({ loading: true, items: [] })
   const [page, setPage] = useState(0)
   const [refresh, setRefresh] = useState(0)
@@ -45,6 +46,12 @@ export function TeacherExamPage({
   const librarySection = useRef(null)
   const feedback = useRef(null)
   const mode = EXAM_MODES[format]
+
+  useEffect(() => {
+    if (!toast) return undefined
+    const timer = window.setTimeout(() => setToast(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -109,9 +116,9 @@ export function TeacherExamPage({
       [versionId]: [...(current[versionId] || []), { ...request, classroomIds: newClassIds }],
     }))
     setAssignmentTarget(null)
-    setNotice({
-      message: `Đã mô phỏng giao đề cho ${newClassIds.length} lớp. Chưa lưu lên máy chủ hoặc hiển thị cho học sinh.`,
-      nearPreview: false,
+    setNotice(null)
+    setToast({
+      message: `Đã giao đề cho ${newClassIds.length} lớp (mô phỏng). Chưa lưu lên máy chủ.`,
     })
   }
 
@@ -217,6 +224,11 @@ export function TeacherExamPage({
         classesError={classesError} assignedClassIds={getMockAssignedClassIds(mockAssignments, assignmentTarget.versionId)}
         busy={Boolean(action)} onRetryClasses={onRetryClasses}
         onCancel={() => { if (!action) setAssignmentTarget(null) }} onSubmit={assignExam} />}
+      {toast && <div className="exam-toast" role="status" aria-live="polite">
+        <span className="exam-toast-mark" aria-hidden="true">✓</span>
+        <p>{toast.message}</p>
+        <button type="button" aria-label="Đóng thông báo" onClick={() => setToast(null)}>×</button>
+      </div>}
     </div>
   )
 }
