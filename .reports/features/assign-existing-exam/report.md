@@ -1,60 +1,45 @@
-# Mock Assign an Existing Exam
+# Assign an Existing Exam to Classes
 
 - Type: feature
-- Scope: FE prototype
+- Scope: Full-stack
 - Branch: `feature/assign-existing-exam`
 - Slug: `assign-existing-exam`
 - Date: 2026-12-24
-- Status: Done for mock scope
+- Status: Partial (API verification blocked by network access)
 
 ## 1. Requirement
 
-Show the assignment interaction for an approved saved exam while rubric and assignment persistence remain future backend work.
+Allow a teacher to assign a saved, approved exam to one or more classes and have enrolled students see it on their dashboard.
 
 ## 2. Acceptance Criteria
 
 | # | Acceptance Criterion | Status | Notes |
 |---|---|---|---|
-| 1 | Show `Giao bài` beside approved saved exams | Done | Drafts remain non-assignable. |
-| 2 | Select multiple classes for one exam | Done | Temporary frontend state stores each mock batch. |
-| 3 | Configure Exam/Practice, optional due date, and one rubric choice | Done | Values are mock-only. |
-| 4 | Apply duration and monitoring controls by mode | Done | Exam requires duration and offers optional controls; Practice hides them. |
-| 5 | Show mock assignment count and allow additional classes | Done | Previously selected classes are disabled on later mock assignments. |
-| 6 | Make non-persistence clear | Done | Dialog and confirmation state that the server and student view are unchanged. |
-| 7 | Avoid assignment backend/schema changes | Done | Assignment endpoint, V7 migration, and associated entity/dashboard changes were removed. |
+| 1 | Assign only a saved, approved exam owned by the teacher | Done | Teacher-only route and ownership/approval checks. |
+| 2 | Create one assignment per selected owned class | Done | Validates all selected classes before transactional writes. |
+| 3 | Configure Exam/Practice modes and monitoring | Done | Exam duration is required; Practice forces monitoring off. Student app gates monitoring based on saved assignment flags. |
+| 4 | Optional future due date and one supported rubric code | Done | Persisted through V7 migration. |
+| 5 | Make assigned exams visible to students in selected classes | Done by code path | Student dashboard and class detail query assignments through membership. Requires the API server to run V7 and the student dashboard to reload. |
+| 6 | Show assignment success notification | Done | Dismissible toast auto-hides after six seconds. |
+| 7 | Verify affected API integration test | Blocked | Gradle wrapper could not download Gradle because outbound network access was denied. |
 
 ## 3. Implementation Summary
 
-- Kept the approved-exam assignment action and multi-class dialog.
-- Replaced the API call with temporary frontend-only mock state.
-- Retained mode, duration, monitoring, due date, and rubric selection as UI configuration only.
-- Removed assignment persistence and database/schema changes from this feature.
+- Restored the authenticated teacher assignment endpoint and transactional service.
+- Persisted a row per selected class with mode, duration, monitoring, due date, and rubric code.
+- Restored Flyway V7 and updated the student join integration test schema.
+- Student dashboard projections now include deadline and monitoring flags; student exam monitoring follows each assignment's saved settings.
+- Replaced mock success with an API-backed success toast.
 
-## 4. File Changes
+## 4. Verification
 
-| Status | File | Description |
-|---|---|---|
-| Modified | `apps/web-teacher/src/features/exams/pages/teacher-exam-page.jsx` | Stores mock assignment batches in page state and displays their class count. |
-| Modified | `apps/web-teacher/src/features/exams/pages/teacher-exam-page.css` | Styles the mock notice and assignment status. |
-| Modified | `apps/web-teacher/src/features/exams/api/exams-api.js` | Removes the assignment API call. |
-| Removed | `apps/api/src/main/java/com/wisefi/api/assignment/dto/AssignExamRequest.java` | No assignment API contract in the mock scope. |
-| Removed | `apps/api/src/main/java/com/wisefi/api/assignment/dto/response/AssignedExamResponse.java` | No assignment API response in the mock scope. |
-| Removed | `apps/api/src/main/java/com/wisefi/api/assignment/repository/AssignmentRepository.java` | No assignment persistence in the mock scope. |
-| Removed | `apps/api/src/main/java/com/wisefi/api/assignment/service/ExamAssignmentService.java` | No assignment service in the mock scope. |
-| Removed | `apps/api/src/main/resources/db/migration/V7__support_exam_assignment_delivery.sql` | Avoids database schema changes. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/assignment/entity/AssignmentEntity.java` | Restored to its pre-feature mapping. |
-| Modified | `apps/api/src/main/java/com/wisefi/api/exam/controller/TeacherExamController.java` | Removed the assignment endpoint. |
-| Modified | Student dashboard DTO/repository/service and `student-join-test-schema.sql` | Removed the deadline field added with the assignment persistence work. |
-| Modified | `spec/features/assign-existing-exam.md` | Documents mock-only behavior and limits. |
+- `npm run build` in `apps/web-teacher`: passed.
+- `git diff --check`: passed.
+- `apps/api/gradlew.bat test --tests "com.wisefi.api.class_management.StudentJoinClassIntegrationTests"`: blocked before test execution while downloading Gradle 9.9.4 (`Permission denied: getsockopt`).
+- Reviewer: one finding about student monitoring flags was addressed by exposing both flags in the dashboard response and gating each monitor in the student app.
 
-## 5. Verification
+## 5. Open Issues / Follow-ups
 
-- Frontend production build: passed with Vite.
-- `apps/api/gradlew.bat test --tests "com.wisefi.api.class_management.StudentJoinClassIntegrationTests"`: passed, 2 tests, 0 failures.
-- Existing unrelated proctoring work was not edited.
-
-## 6. Limitations
-
-- Mock assignment state clears when the page reloads.
-- Students do not receive the assignment.
-- Rubric choices are presentation-only and do not persist rubric data.
+- Restart the API so Flyway applies V7, then refresh the student dashboard after assigning.
+- Backend compilation and integration tests remain unverified until Gradle 9.9.4 is available locally or network access is allowed.
+- Existing uncommitted proctoring hook/report were preserved and not edited.

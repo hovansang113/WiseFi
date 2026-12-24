@@ -195,12 +195,12 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
   const tabMonitoring = useExamTabMonitoring({
     assignmentId: matchedAssignment?.id,
     attemptId: matchedAssignment?.attemptId,
-    enabled: isActiveExamEditor,
+    enabled: isActiveExamEditor && matchedAssignment?.monitorTab === true,
   })
   const cameraMonitoring = useExamCameraMonitoring({
     assignmentId: matchedAssignment?.id,
     attemptId: matchedAssignment?.attemptId,
-    enabled: isActiveExamEditor,
+    enabled: isActiveExamEditor && matchedAssignment?.recordingRequired === true,
   })
 
   return (
