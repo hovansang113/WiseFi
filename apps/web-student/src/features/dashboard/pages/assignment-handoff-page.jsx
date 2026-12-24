@@ -1,5 +1,6 @@
 import { STATUS_META } from '../components/assignment-list.jsx'
 import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
+import { ProctoringStatusNotice } from '../../proctoring/proctoring-status-notice.jsx'
 
 const SCREEN_LABELS = {
   'pre-exam': {
@@ -23,6 +24,7 @@ const SCREEN_LABELS = {
 export function AssignmentHandoffPage({
   assignment,
   targetScreen = 'detail',
+  tabMonitoring,
   loading = false,
   onBackToClass,
   onBackToDashboard,
@@ -98,6 +100,10 @@ export function AssignmentHandoffPage({
           </p>
         </div>
       </div>
+
+      {assignment.mode === 'exam' && targetScreen === 'editor' && (
+        <ProctoringStatusNotice monitoring={tabMonitoring} />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-4">
         <div className="space-y-0.5">

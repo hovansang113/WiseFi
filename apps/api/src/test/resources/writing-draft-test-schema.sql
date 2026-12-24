@@ -28,6 +28,9 @@ CREATE TABLE classrooms (
     submission_rule VARCHAR(32) NOT NULL DEFAULT 'flexible',
     default_rubric VARCHAR(32) NOT NULL DEFAULT 'general',
     join_code_hash VARCHAR(255) NOT NULL UNIQUE,
+    join_code_ciphertext VARCHAR(255),
+    join_code_nonce VARCHAR(24),
+    join_code_key_version SMALLINT,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     archived_at TIMESTAMP(6) WITH TIME ZONE
 );
@@ -50,6 +53,13 @@ CREATE TABLE exam_versions (
     exam_id BIGINT NOT NULL REFERENCES exams(id),
     version_no INTEGER NOT NULL,
     title TEXT NOT NULL,
+    instructions TEXT NOT NULL DEFAULT '',
+    source_refs CLOB NOT NULL DEFAULT '[]',
+    authoring_prompt TEXT NOT NULL DEFAULT '',
+    questions CLOB NOT NULL DEFAULT '[]',
+    answer_key CLOB NOT NULL DEFAULT '{}',
+    exam_layout CLOB,
+    answer_explanations CLOB,
     approved_by BIGINT REFERENCES users(id),
     approved_at TIMESTAMP(6) WITH TIME ZONE,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -64,6 +74,8 @@ CREATE TABLE assignments (
     duration_seconds INTEGER,
     monitor_tab BOOLEAN NOT NULL DEFAULT FALSE,
     recording_required BOOLEAN NOT NULL DEFAULT FALSE,
+    due_at TIMESTAMP(6) WITH TIME ZONE,
+    rubric_code VARCHAR(32) NOT NULL DEFAULT 'general',
     assigned_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -73,9 +85,12 @@ CREATE TABLE attempts (
     classroom_id BIGINT NOT NULL REFERENCES classrooms(id),
     student_id BIGINT NOT NULL REFERENCES users(id),
     status VARCHAR(32) NOT NULL DEFAULT 'awaiting_permission',
+    answers CLOB NOT NULL DEFAULT '{}',
+    save_revision INTEGER NOT NULL DEFAULT 0,
     started_at TIMESTAMP(6) WITH TIME ZONE,
     deadline_at TIMESTAMP(6) WITH TIME ZONE,
-    submitted_at TIMESTAMP(6) WITH TIME ZONE
+    submitted_at TIMESTAMP(6) WITH TIME ZONE,
+    remaining_seconds INTEGER
 );
 
 CREATE TABLE writing_drafts (

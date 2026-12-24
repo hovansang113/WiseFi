@@ -88,27 +88,30 @@ class WritingDraftIntegrationTests {
 						.content("{\"code\":\"" + joinCode + "\"}"))
 				.andExpect(status().isCreated());
 
-		// Seed an assignment fixture in DB
+		// Seed an exam assignment fixture with both MULTIPLE_CHOICE and ESSAY questions
 		Long assignmentId = transactions.execute(tx -> {
 			entityManager.createNativeQuery(
 					"INSERT INTO exams (id, owner_teacher_id) VALUES (1, :teacherId)")
 					.setParameter("teacherId", teacher.id())
 					.executeUpdate();
 			entityManager.createNativeQuery(
-					"INSERT INTO exam_versions (id, exam_id, version_no, title, approved_by, approved_at) " +
-							"VALUES (1, 1, 1, 'Weekend Essay', :teacherId, CURRENT_TIMESTAMP)")
+					"INSERT INTO exam_versions (id, exam_id, version_no, title, instructions, questions, approved_by, approved_at) " +
+							"VALUES (1, 1, 1, 'Weekend Essay', 'Follow the exam instructions.', " +
+							"'[{\"id\":\"q1\",\"type\":\"MULTIPLE_CHOICE\",\"prompt\":\"Choose the best option.\",\"topic\":\"Grammar\",\"points\":1,\"options\":{\"A\":\"go\",\"B\":\"goes\"}}," +
+							"{\"id\":\"q2\",\"type\":\"ESSAY\",\"prompt\":\"Write 50-100 words about your weekend.\",\"topic\":\"Writing\",\"points\":5,\"options\":{}}]', " +
+							":teacherId, CURRENT_TIMESTAMP)")
 					.setParameter("teacherId", teacher.id())
 					.executeUpdate();
 			entityManager.createNativeQuery(
-					"INSERT INTO assignments (id, classroom_id, exam_version_id, assigned_by, mode) " +
-							"VALUES (100, :classroomId, 1, :teacherId, 'practice')")
+					"INSERT INTO assignments (id, classroom_id, exam_version_id, assigned_by, mode, duration_seconds) " +
+							"VALUES (100, :classroomId, 1, :teacherId, 'exam', 3000)")
 					.setParameter("classroomId", classroomId.longValue())
 					.setParameter("teacherId", teacher.id())
 					.executeUpdate();
 			return 100L;
 		});
 
-		// 1. Initial GET returns empty draft
+		// 1. Initial GET returns empty draft, actual teacher questions, and exam duration without word limits
 		mvc.perform(get("/api/student/assignments/" + assignmentId + "/draft")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
 				.andExpect(status().isOk())
@@ -116,20 +119,50 @@ class WritingDraftIntegrationTests {
 				.andExpect(jsonPath("$.content").value(""))
 				.andExpect(jsonPath("$.wordCount").value(0))
 				.andExpect(jsonPath("$.version").value(0))
-				.andExpect(jsonPath("$.assignment.title").value("Weekend Essay"));
+				.andExpect(jsonPath("$.remainingSeconds").value(3000))
+				.andExpect(jsonPath("$.assignment.title").value("Weekend Essay"))
+				.andExpect(jsonPath("$.assignment.questions.length()").value(2))
+				.andExpect(jsonPath("$.assignment.questions[0].type").value("MULTIPLE_CHOICE"))
+				.andExpect(jsonPath("$.assignment.questions[1].type").value("ESSAY"))
+				.andExpect(jsonPath("$.assignment.minWords").isEmpty())
+				.andExpect(jsonPath("$.assignment.maxWords").isEmpty());
 
-		// 2. First save creates draft (version 0 -> saved)
+		// 1b. Starting attempt sets status = in_progress and initializes remainingSeconds = 3000
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/start")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.attemptStatus").value("in_progress"))
+				.andExpect(jsonPath("$.remainingSeconds").value(3000));
+
+		// 2. First save creates draft and saves MC + Essay answers and updated remainingSeconds
 		String firstSave = mvc.perform(put("/api/student/assignments/" + assignmentId + "/draft")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token)
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"content\":\"First draft sentence.\",\"expectedVersion\":0}"))
+						.content("{\"content\":\"First draft sentence.\",\"expectedVersion\":0,\"answers\":{\"q1\":\"A\",\"q2\":\"First draft sentence.\"},\"remainingSeconds\":2100}"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.wordCount").value(3))
+				.andExpect(jsonPath("$.remainingSeconds").value(2100))
+				.andExpect(jsonPath("$.answers.q1").value("A"))
 				.andExpect(jsonPath("$.savedAt").isNotEmpty())
 				.andReturn()
 				.getResponse()
 				.getContentAsString();
 		Number v1 = JsonPath.read(firstSave, "$.version");
+
+		// 2b. Pausing preserves remainingSeconds and resuming does NOT reset to 3000
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/pause")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"remainingSeconds\":2050}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.remainingSeconds").value(2050));
+
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/start")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.attemptStatus").value("in_progress"))
+				.andExpect(jsonPath("$.remainingSeconds").value(2050))
+				.andExpect(jsonPath("$.answers.q1").value("A"));
 
 		// 3. Second save updates existing draft without creating duplicates
 		String secondSave = mvc.perform(put("/api/student/assignments/" + assignmentId + "/draft")
@@ -165,14 +198,15 @@ class WritingDraftIntegrationTests {
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.errorCode").value("ASSIGNMENT_FORBIDDEN"));
 
-		// 7. Submitted attempt blocks further draft edits
-		transactions.executeWithoutResult(tx -> entityManager.createNativeQuery(
-				"INSERT INTO attempts (id, assignment_id, classroom_id, student_id, status, started_at, submitted_at) " +
-						"VALUES (500, :assignmentId, :classroomId, :studentId, 'submitted', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
-				.setParameter("assignmentId", assignmentId)
-				.setParameter("classroomId", classroomId.longValue())
-				.setParameter("studentId", student1.id())
-				.executeUpdate());
+		// 7. Submitting attempt finalizes it and blocks further draft edits
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/submit")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"timedOut\":true,\"remainingSeconds\":0}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.attemptStatus").value("timed_out"))
+				.andExpect(jsonPath("$.remainingSeconds").value(0))
+				.andExpect(jsonPath("$.assignment.editable").value(false));
 
 		mvc.perform(put("/api/student/assignments/" + assignmentId + "/draft")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token)

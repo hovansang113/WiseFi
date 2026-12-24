@@ -1,6 +1,8 @@
 package com.wisefi.api.writing.controller;
 
+import com.wisefi.api.writing.dto.request.PauseAttemptRequest;
 import com.wisefi.api.writing.dto.request.SaveWritingDraftRequest;
+import com.wisefi.api.writing.dto.request.SubmitAttemptRequest;
 import com.wisefi.api.writing.dto.response.WritingDraftResponse;
 import com.wisefi.api.writing.service.WritingDraftService;
 import com.wisefi.api.writing.service.WritingDraftService.DraftErrorCode;
@@ -14,6 +16,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/student/assignments/{assignmentId}/draft")
+@RequestMapping("/api/student/assignments/{assignmentId}")
 public class StudentWritingDraftController {
 	private final WritingDraftService writingDraftService;
 
@@ -29,7 +32,7 @@ public class StudentWritingDraftController {
 		this.writingDraftService = writingDraftService;
 	}
 
-	@GetMapping
+	@GetMapping("/draft")
 	public WritingDraftResponse getDraft(
 			@PathVariable long assignmentId,
 			@AuthenticationPrincipal Jwt jwt) {
@@ -37,13 +40,39 @@ public class StudentWritingDraftController {
 		return writingDraftService.getDraft(studentId, assignmentId);
 	}
 
-	@PutMapping
+	@PutMapping("/draft")
 	public WritingDraftResponse saveDraft(
 			@PathVariable long assignmentId,
 			@AuthenticationPrincipal Jwt jwt,
 			@Valid @RequestBody SaveWritingDraftRequest request) {
 		long studentId = requireStudentId(jwt);
 		return writingDraftService.saveDraft(studentId, assignmentId, request);
+	}
+
+	@PostMapping("/attempt/start")
+	public WritingDraftResponse startOrResumeAttempt(
+			@PathVariable long assignmentId,
+			@AuthenticationPrincipal Jwt jwt) {
+		long studentId = requireStudentId(jwt);
+		return writingDraftService.startOrResumeAttempt(studentId, assignmentId);
+	}
+
+	@PostMapping("/attempt/pause")
+	public WritingDraftResponse pauseAttempt(
+			@PathVariable long assignmentId,
+			@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody(required = false) PauseAttemptRequest request) {
+		long studentId = requireStudentId(jwt);
+		return writingDraftService.pauseAttempt(studentId, assignmentId, request);
+	}
+
+	@PostMapping("/attempt/submit")
+	public WritingDraftResponse submitAttempt(
+			@PathVariable long assignmentId,
+			@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody(required = false) SubmitAttemptRequest request) {
+		long studentId = requireStudentId(jwt);
+		return writingDraftService.submitAttempt(studentId, assignmentId, request);
 	}
 
 	@ExceptionHandler(WritingDraftException.class)

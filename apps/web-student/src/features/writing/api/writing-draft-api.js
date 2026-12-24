@@ -23,12 +23,12 @@ function getAuthToken() {
   }
 }
 
-async function requestDraft(assignmentId, options = {}) {
+async function requestAssignment(assignmentId, suffix, options = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
     const token = getAuthToken()
-    const response = await fetch(`/api/student/assignments/${assignmentId}/draft`, {
+    const response = await fetch(`/api/student/assignments/${assignmentId}/${suffix}`, {
       ...options,
       headers: {
         Accept: 'application/json',
@@ -36,7 +36,7 @@ async function requestDraft(assignmentId, options = {}) {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },
-      signal: controller.signal,
+      signal: options.keepalive ? undefined : controller.signal,
     })
 
     const body = await response.json().catch(() => null)
@@ -69,16 +69,53 @@ export const writingDraftApi = {
     if (USE_MOCK_ADAPTER) {
       return writingDraftMockAdapter.getDraft(assignmentId)
     }
-    return requestDraft(assignmentId, { method: 'GET' })
+    return requestAssignment(assignmentId, 'draft', { method: 'GET' })
   },
 
-  saveDraft(assignmentId, { content, expectedVersion }) {
+  saveDraft(assignmentId, { content, expectedVersion, answers, remainingSeconds }) {
     if (USE_MOCK_ADAPTER) {
-      return writingDraftMockAdapter.saveDraft(assignmentId, { content, expectedVersion })
+      return writingDraftMockAdapter.saveDraft(assignmentId, {
+        content,
+        expectedVersion,
+        answers,
+        remainingSeconds,
+      })
     }
-    return requestDraft(assignmentId, {
+    return requestAssignment(assignmentId, 'draft', {
       method: 'PUT',
-      body: JSON.stringify({ content, expectedVersion }),
+      body: JSON.stringify({ content, expectedVersion, answers, remainingSeconds }),
+    })
+  },
+
+  startAttempt(assignmentId) {
+    if (USE_MOCK_ADAPTER) {
+      return writingDraftMockAdapter.startAttempt(assignmentId)
+    }
+    return requestAssignment(assignmentId, 'attempt/start', { method: 'POST' })
+  },
+
+  pauseAttempt(assignmentId, { remainingSeconds, answers }, { keepalive = false } = {}) {
+    if (USE_MOCK_ADAPTER) {
+      return writingDraftMockAdapter.pauseAttempt(assignmentId, { remainingSeconds, answers })
+    }
+    return requestAssignment(assignmentId, 'attempt/pause', {
+      method: 'POST',
+      keepalive,
+      body: JSON.stringify({ remainingSeconds, answers }),
+    })
+  },
+
+  submitAttempt(assignmentId, { answers, timedOut = false, remainingSeconds }) {
+    if (USE_MOCK_ADAPTER) {
+      return writingDraftMockAdapter.submitAttempt(assignmentId, {
+        answers,
+        timedOut,
+        remainingSeconds,
+      })
+    }
+    return requestAssignment(assignmentId, 'attempt/submit', {
+      method: 'POST',
+      body: JSON.stringify({ answers, timedOut, remainingSeconds }),
     })
   },
 }

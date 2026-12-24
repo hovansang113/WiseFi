@@ -1,0 +1,195 @@
+package com.wisefi.api.submission.service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+
+import com.wisefi.api.submission.dto.response.StudentSubmissionStatusResponse;
+import com.wisefi.api.submission.repository.StudentSubmissionRepository;
+import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
+@Service
+public class StudentSubmissionService {
+	public static final String STATUS_SUCCESSFULLY_SUBMITTED = "Successfully Submitted";
+	public static final String STATUS_AUTO_SUBMITTED = "Time's up — Assignment auto-submitted";
+	public static final String STATUS_RESULTS_AVAILABLE = "Results Available";
+	public static final String MESSAGE_WAITING_FOR_TEACHER = "Waiting for teacher to review results";
+	public static final String MESSAGE_RESULTS_PUBLISHED = "Teacher has reviewed and published your results.";
+
+	private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
+	private static final TypeReference<List<Map<String, Object>>> LIST_OF_MAPS_TYPE = new TypeReference<>() {};
+
+	private final StudentSubmissionRepository repository;
+	private final ObjectMapper mapper;
+
+	public StudentSubmissionService(StudentSubmissionRepository repository, ObjectMapper mapper) {
+		this.repository = repository;
+		this.mapper = mapper;
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<StudentSubmissionStatusResponse> getSubmissionStatus(long studentId, long assignmentId) {
+		return repository.findSubmissionForStudent(studentId, assignmentId)
+				.map(this::toStatusResponse);
+	}
+
+	StudentSubmissionStatusResponse toStatusResponse(SubmissionRow row) {
+		String attemptStatus = row.attemptStatus();
+		boolean isTimedOut = "timed_out".equalsIgnoreCase(attemptStatus);
+		boolean isSubmitted = isTimedOut || "submitted".equalsIgnoreCase(attemptStatus);
+		boolean teacherApproved = isSubmitted && "ready".equalsIgnoreCase(row.gradingStatus());
+
+		String classroomCode = extractCode(row.classroomRawName(), row.classroomId());
+		String classroomName = extractDisplayName(row.classroomRawName());
+		String mode = "exam".equalsIgnoreCase(row.mode()) ? "exam" : "practice";
+
+		if (!isSubmitted) {
+			return new StudentSubmissionStatusResponse(
+					row.assignmentId(),
+					row.classroomId(),
+					classroomCode,
+					classroomName,
+					row.teacherName(),
+					row.title(),
+					mode,
+					row.attemptId(),
+					"not_submitted",
+					"Not Submitted",
+					null,
+					false,
+					false,
+					null,
+					null,
+					null,
+					null,
+					null,
+					null,
+					null,
+					null,
+					null
+			);
+		}
+
+		Instant cutoffAt = isTimedOut
+				? (row.deadlineAt() != null ? row.deadlineAt() : row.submittedAt())
+				: row.deadlineAt();
+
+		// AC2: Never expose AI draft scores or draft item analysis before teacher review/publication ("ready").
+		if (!teacherApproved) {
+			String submissionState = isTimedOut ? "auto_submitted" : "submitted";
+			String headline = isTimedOut ? STATUS_AUTO_SUBMITTED : STATUS_SUCCESSFULLY_SUBMITTED;
+			return new StudentSubmissionStatusResponse(
+					row.assignmentId(),
+					row.classroomId(),
+					classroomCode,
+					classroomName,
+					row.teacherName(),
+					row.title(),
+					mode,
+					row.attemptId(),
+					submissionState,
+					headline,
+					MESSAGE_WAITING_FOR_TEACHER,
+					isTimedOut,
+					false,
+					row.submittedAt(),
+					cutoffAt,
+					null,
+					null,
+					null,
+					null,
+					null,
+					null,
+					null
+			);
+		}
+
+		// AC4: Teacher approved/published -> transition to "Results Available" and expose published details.
+		BigDecimal publishedScore = row.score() == null
+				? null
+				: row.score().setScale(1, RoundingMode.HALF_UP);
+
+		return new StudentSubmissionStatusResponse(
+				row.assignmentId(),
+				row.classroomId(),
+				classroomCode,
+				classroomName,
+				row.teacherName(),
+				row.title(),
+				mode,
+				row.attemptId(),
+				"results_available",
+				STATUS_RESULTS_AVAILABLE,
+				MESSAGE_RESULTS_PUBLISHED,
+				isTimedOut,
+				true,
+				row.submittedAt(),
+				cutoffAt,
+				row.gradedAt(),
+				publishedScore,
+				row.correctCount(),
+				row.incorrectCount(),
+				row.blankCount(),
+				parseJsonMap(row.itemResultsJson()),
+				parseJsonList(row.topicAnalysisJson())
+		);
+	}
+
+	private Map<String, Object> parseJsonMap(String json) {
+		if (json == null || json.isBlank()) return null;
+		try {
+			return mapper.readValue(json, MAP_TYPE);
+		} catch (JacksonException ignored) {
+			return null;
+		}
+	}
+
+	private List<Map<String, Object>> parseJsonList(String json) {
+		if (json == null || json.isBlank()) return null;
+		try {
+			return mapper.readValue(json, LIST_OF_MAPS_TYPE);
+		} catch (JacksonException ignored) {
+			return null;
+		}
+	}
+
+	private static String extractCode(String rawName, long id) {
+		if (rawName != null) {
+			int sep = rawName.indexOf("·");
+			if (sep > 0) {
+				String prefix = rawName.substring(0, sep).trim();
+				if (!prefix.isEmpty() && prefix.length() <= 16) {
+					return prefix;
+				}
+			}
+			String trimmed = rawName.trim();
+			if (!trimmed.isEmpty() && trimmed.length() <= 12 && !trimmed.contains(" ")) {
+				return trimmed.toUpperCase(Locale.ROOT);
+			}
+		}
+		return "CLS-" + id;
+	}
+
+	private static String extractDisplayName(String rawName) {
+		if (rawName == null || rawName.isBlank()) {
+			return "Untitled Class";
+		}
+		int sep = rawName.indexOf("·");
+		if (sep > 0 && sep + 1 < rawName.length()) {
+			String rest = rawName.substring(sep + 1).trim();
+			if (!rest.isEmpty()) {
+				return rest;
+			}
+		}
+		return rawName.trim();
+	}
+}

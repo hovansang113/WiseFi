@@ -21,7 +21,10 @@ import {
   normalizeJoinCode,
   savePendingJoinCode,
 } from '../features/dashboard/lib/join-code.js'
-import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
+import { PreExamPage } from '../features/pre-exam/pages/pre-exam-page.jsx'
+import { SubmissionStatusPage } from '../features/submission/pages/submission-status-page.jsx'
+import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
+import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { StudentDashboardPage } from '../features/dashboard/pages/student-dashboard-page.jsx'
 import { WritingEditorPage } from '../features/writing/pages/writing-editor-page.jsx'
@@ -183,7 +186,26 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUn
       ? 'editor'
       : location.pathname.endsWith('/results')
         ? 'results'
-        : 'detail'
+        : location.pathname.endsWith('/submitted') || location.pathname.endsWith('/submission')
+          ? 'submitted'
+          : 'detail'
+
+  const isActiveExamEditor =
+    matchedAssignment?.mode === 'exam' &&
+    matchedAssignment?.status === 'in_progress' &&
+    matchedAssignment?.attemptId != null &&
+    targetScreen === 'editor'
+
+  const tabMonitoring = useExamTabMonitoring({
+    assignmentId: matchedAssignment?.id,
+    attemptId: matchedAssignment?.attemptId,
+    enabled: isActiveExamEditor && matchedAssignment?.monitorTab === true,
+  })
+  const cameraMonitoring = useExamCameraMonitoring({
+    assignmentId: matchedAssignment?.id,
+    attemptId: matchedAssignment?.attemptId,
+    enabled: isActiveExamEditor && matchedAssignment?.recordingRequired === true,
+  })
 
   return (
     <StudentShell
@@ -208,21 +230,60 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUn
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
-      {targetScreen === 'editor' ? (
+      {targetScreen === 'pre-exam' ? (
+        <PreExamPage
+          assignmentId={assignmentId}
+          initialAssignment={matchedAssignment}
+          onUnauthorized={onUnauthorized}
+          onStartEditor={(readyInfo, meta) =>
+            navigate(`/assignments/${assignmentId}/editor`, {
+              state: {
+                assignment: { ...(matchedAssignment || {}), ...readyInfo },
+                cameraReadinessVerified: Boolean(meta?.cameraReadinessVerified),
+              },
+            })
+          }
+          onOpenSubmission={() =>
+            navigate(`/assignments/${assignmentId}/submitted`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+        />
+      ) : targetScreen === 'editor' ? (
         <WritingEditorPage
           assignmentId={assignmentId}
           assignment={matchedAssignment}
           student={dashboard?.student}
+          tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
           loadingAssignment={loading && !stateAssignment}
           onBackToClass={(classId) => navigate(`/classes/${classId}`)}
           onBackToDashboard={() => navigate('/dashboard')}
           onUnauthorized={onUnauthorized}
+          onSubmitted={() =>
+            navigate(`/assignments/${assignmentId}/submitted`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
         />
       ) : (
-        <AssignmentHandoffPage
-          assignment={matchedAssignment}
-          targetScreen={targetScreen}
-          loading={loading && !stateAssignment}
+        <SubmissionStatusPage
+          assignmentId={assignmentId}
+          initialAssignment={matchedAssignment}
+          routeHints={location.state || {}}
+          viewMode={targetScreen === 'results' ? 'results' : 'confirmation'}
+          onUnauthorized={onUnauthorized}
+          onOpenDetailedResults={() =>
+            navigate(`/assignments/${assignmentId}/results`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
+          onOpenPreExam={() =>
+            navigate(`/assignments/${assignmentId}/pre-exam`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
           onBackToClass={(classId) => navigate(`/classes/${classId}`)}
           onBackToDashboard={() => navigate('/dashboard')}
         />

@@ -89,9 +89,12 @@ class StudentWritingDraftControllerTests {
 	void getDraftReturnsSavedDraftAndAssignmentContext() throws Exception {
 		stubToken("student-token", "7", "student");
 		var context = new WritingAssignmentContext(
-				10L, 100L, "ENG-10A", "Tieng Anh 10", "Unit 4 Essay", "practice", null, true);
+				10L, 100L, "ENG-10A", "Tieng Anh 10", "Unit 4 Essay",
+				"Answer all questions.", "Write about your weekend.", null, null,
+				"practice", null, null, false, false, true, java.util.List.of(), java.util.List.of());
 		var response = new WritingDraftResponse(
-				55L, 10L, "On weekends I play football.", 5, 2L, Instant.parse("2026-12-23T03:00:00Z"), context);
+				55L, 10L, "On weekends I play football.", 5, 2L, Instant.parse("2026-12-23T03:00:00Z"),
+				null, null, null, java.util.Map.of(), context);
 		when(writingDraftService.getDraft(7L, 10L)).thenReturn(response);
 
 		mvc.perform(get("/api/student/assignments/10/draft")

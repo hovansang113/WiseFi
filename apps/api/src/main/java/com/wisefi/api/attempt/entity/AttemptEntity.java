@@ -1,11 +1,15 @@
 package com.wisefi.api.attempt.entity;
 
+import java.time.Instant;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "attempts")
@@ -26,7 +30,90 @@ public class AttemptEntity {
 	@Column(nullable = false, length = 32)
 	private String status;
 
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(nullable = false)
+	private String answers;
+
+	@Column(name = "save_revision", nullable = false)
+	private int saveRevision;
+
+	@Column(name = "started_at")
+	private Instant startedAt;
+
+	@Column(name = "deadline_at")
+	private Instant deadlineAt;
+
+	@Column(name = "submitted_at")
+	private Instant submittedAt;
+
+	@Column(name = "remaining_seconds")
+	private Integer remainingSeconds;
+
 	protected AttemptEntity() {
+	}
+
+	private AttemptEntity(
+			long assignmentId,
+			long classroomId,
+			long studentId,
+			String status,
+			String answers,
+			int saveRevision,
+			Instant startedAt,
+			Integer remainingSeconds) {
+		this.assignmentId = assignmentId;
+		this.classroomId = classroomId;
+		this.studentId = studentId;
+		this.status = status;
+		this.answers = answers;
+		this.saveRevision = saveRevision;
+		this.startedAt = startedAt;
+		this.remainingSeconds = remainingSeconds;
+	}
+
+	public static AttemptEntity start(
+			long assignmentId,
+			long classroomId,
+			long studentId,
+			Instant startedAt,
+			Integer remainingSeconds) {
+		return new AttemptEntity(
+				assignmentId,
+				classroomId,
+				studentId,
+				"in_progress",
+				"{}",
+				0,
+				startedAt,
+				remainingSeconds);
+	}
+
+	public void transitionToInProgress(Instant startedAt, Integer remainingSeconds) {
+		if ("awaiting_permission".equals(this.status)) {
+			this.status = "in_progress";
+			this.startedAt = startedAt;
+			if (this.remainingSeconds == null) {
+				this.remainingSeconds = remainingSeconds;
+			}
+		}
+	}
+
+	public void saveProgress(String answersJson, Integer remainingSeconds) {
+		if (answersJson != null && !answersJson.equals(this.answers)) {
+			this.answers = answersJson;
+			this.saveRevision += 1;
+		}
+		if (remainingSeconds != null) {
+			this.remainingSeconds = Math.max(0, remainingSeconds);
+		}
+	}
+
+	public void finalizeAttempt(String finalStatus, Instant submittedAt, Integer remainingSeconds) {
+		this.status = finalStatus;
+		this.submittedAt = submittedAt;
+		if (remainingSeconds != null) {
+			this.remainingSeconds = Math.max(0, remainingSeconds);
+		}
 	}
 
 	public Long getId() {
@@ -47,5 +134,29 @@ public class AttemptEntity {
 
 	public String getStatus() {
 		return status;
+	}
+
+	public String getAnswers() {
+		return answers;
+	}
+
+	public int getSaveRevision() {
+		return saveRevision;
+	}
+
+	public Instant getStartedAt() {
+		return startedAt;
+	}
+
+	public Instant getDeadlineAt() {
+		return deadlineAt;
+	}
+
+	public Instant getSubmittedAt() {
+		return submittedAt;
+	}
+
+	public Integer getRemainingSeconds() {
+		return remainingSeconds;
 	}
 }

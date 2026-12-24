@@ -13,26 +13,39 @@ function installMemorySessionStorage() {
   }
 }
 
-test('writingDraftMockAdapter supports save, restore, version conflict, and finalized guard', async () => {
+test('writingDraftMockAdapter supports exam questions, pause/resume timer, save, restore, version conflict, and finalized guard', async () => {
   installMemorySessionStorage()
 
   const initial = await writingDraftMockAdapter.getDraft(501)
   assert.equal(initial.content, '')
   assert.equal(initial.version, 0)
-  assert.equal(initial.assignment.minWords, 20)
-  assert.equal(initial.assignment.maxWords, 60)
+  assert.equal(initial.remainingSeconds, 1800)
+  assert.equal(initial.assignment.minWords, null)
+  assert.equal(initial.assignment.maxWords, null)
+  assert.equal(initial.assignment.questions.length, 2)
+  assert.equal(initial.assignment.questions[0].type, 'MULTIPLE_CHOICE')
+  assert.equal(initial.assignment.questions[1].type, 'ESSAY')
+
+  const started = await writingDraftMockAdapter.startAttempt(501)
+  assert.equal(started.attemptStatus, 'in_progress')
+  assert.equal(started.remainingSeconds, 1800)
 
   const saved = await writingDraftMockAdapter.saveDraft(501, {
     content: 'My weekend football essay draft.',
     expectedVersion: 0,
+    answers: { q1: 'B', q2: 'My weekend football essay draft.' },
+    remainingSeconds: 1500,
   })
   assert.equal(saved.version, 1)
   assert.equal(saved.wordCount, 5)
+  assert.equal(saved.remainingSeconds, 1500)
+  assert.equal(saved.answers.q1, 'B')
   assert.ok(saved.savedAt)
 
-  const restored = await writingDraftMockAdapter.getDraft(501)
-  assert.equal(restored.content, 'My weekend football essay draft.')
-  assert.equal(restored.version, 1)
+  await writingDraftMockAdapter.pauseAttempt(501, { remainingSeconds: 1450 })
+  const resumed = await writingDraftMockAdapter.startAttempt(501)
+  assert.equal(resumed.remainingSeconds, 1450)
+  assert.equal(resumed.answers.q1, 'B')
 
   await assert.rejects(
     () =>

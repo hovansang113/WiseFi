@@ -9,13 +9,34 @@ const MOCK_ASSIGNMENT_METADATA = {
     classroomCode: 'ENG-10A',
     classroomName: 'Tiếng Anh 10 - Lớp A',
     title: 'Unit 4: For a Better Community — Kiểm tra 30 phút',
+    instructions: 'Complete all questions below.',
     prompt:
-      'Write a short paragraph (20–60 words) describing what you usually do on weekends with your friends or community and explain why you enjoy it.',
-    minWords: 20,
-    maxWords: 60,
+      'Write a short paragraph describing what you usually do on weekends with your friends or community and explain why you enjoy it.',
+    minWords: null,
+    maxWords: null,
     mode: 'exam',
     durationSeconds: 1800,
     editable: true,
+    questions: [
+      {
+        id: 'q1',
+        type: 'MULTIPLE_CHOICE',
+        prompt: 'Choose the best option: She ____ to school every day.',
+        topic: 'Grammar',
+        points: 1,
+        options: { A: 'go', B: 'goes', C: 'going', D: 'gone' },
+      },
+      {
+        id: 'q2',
+        type: 'ESSAY',
+        prompt:
+          'Write a short paragraph describing what you usually do on weekends with your friends or community and explain why you enjoy it.',
+        topic: 'Writing',
+        points: 5,
+        options: {},
+      },
+    ],
+    sections: [],
   },
   502: {
     id: 502,
@@ -23,6 +44,7 @@ const MOCK_ASSIGNMENT_METADATA = {
     classroomCode: 'ENG-10A',
     classroomName: 'Tiếng Anh 10 - Lớp A',
     title: 'Bài luyện viết: My Dream Volunteer Project',
+    instructions: '',
     prompt:
       'Write a paragraph (50–120 words) about a volunteer project you would like to organize in your neighborhood.',
     minWords: 50,
@@ -30,6 +52,8 @@ const MOCK_ASSIGNMENT_METADATA = {
     mode: 'practice',
     durationSeconds: null,
     editable: false,
+    questions: [],
+    sections: [],
   },
   503: {
     id: 503,
@@ -37,6 +61,7 @@ const MOCK_ASSIGNMENT_METADATA = {
     classroomCode: 'IELTS-F1',
     classroomName: 'IELTS Foundation — Reading & Writing',
     title: 'Urban Green Spaces — Short Essay',
+    instructions: '',
     prompt:
       'Discuss the benefits of urban green spaces for city residents. Write between 80 and 150 words.',
     minWords: 80,
@@ -44,6 +69,8 @@ const MOCK_ASSIGNMENT_METADATA = {
     mode: 'practice',
     durationSeconds: 1200,
     editable: true,
+    questions: [],
+    sections: [],
   },
 }
 
@@ -81,6 +108,10 @@ export const writingDraftMockAdapter = {
         wordCount: 0,
         version: 0,
         savedAt: null,
+        attemptId: null,
+        attemptStatus: null,
+        remainingSeconds: assignment?.mode === 'exam' ? assignment.durationSeconds : null,
+        answers: {},
         assignment,
       }
     }
@@ -91,7 +122,36 @@ export const writingDraftMockAdapter = {
     }
   },
 
-  async saveDraft(assignmentId, { content, expectedVersion }) {
+  async startAttempt(assignmentId) {
+    const key = String(assignmentId)
+    const drafts = readAllMockDrafts()
+    const existing = drafts[key] || null
+    const assignment = MOCK_ASSIGNMENT_METADATA[Number(assignmentId)] || null
+
+    if (existing?.attemptStatus === 'in_progress') {
+      return { ...existing, assignment }
+    }
+
+    const next = {
+      draftId: existing?.draftId || null,
+      assignmentId: Number(assignmentId),
+      content: existing?.content || '',
+      wordCount: existing?.wordCount || 0,
+      version: existing?.version || 0,
+      savedAt: existing?.savedAt || null,
+      attemptId: existing?.attemptId || Number(assignmentId) * 100,
+      attemptStatus: 'in_progress',
+      remainingSeconds:
+        existing?.remainingSeconds ??
+        (assignment?.mode === 'exam' ? assignment.durationSeconds : null),
+      answers: existing?.answers || {},
+    }
+    drafts[key] = next
+    writeAllMockDrafts(drafts)
+    return { ...next, assignment }
+  },
+
+  async saveDraft(assignmentId, { content, expectedVersion, answers, remainingSeconds }) {
     const key = String(assignmentId)
     const drafts = readAllMockDrafts()
     const existing = drafts[key] || null
@@ -119,6 +179,14 @@ export const writingDraftMockAdapter = {
       wordCount: countWords(content),
       version: currentVersion + 1,
       savedAt: new Date().toISOString(),
+      attemptId: existing?.attemptId || Number(assignmentId) * 100,
+      attemptStatus: 'in_progress',
+      remainingSeconds:
+        typeof remainingSeconds === 'number'
+          ? remainingSeconds
+          : (existing?.remainingSeconds ??
+            (assignment?.mode === 'exam' ? assignment.durationSeconds : null)),
+      answers: answers || existing?.answers || {},
     }
 
     drafts[key] = nextDraft
@@ -127,6 +195,43 @@ export const writingDraftMockAdapter = {
     return {
       ...nextDraft,
       assignment,
+    }
+  },
+
+  async pauseAttempt(assignmentId, { remainingSeconds, answers }) {
+    const key = String(assignmentId)
+    const drafts = readAllMockDrafts()
+    const existing = drafts[key] || {}
+    const assignment = MOCK_ASSIGNMENT_METADATA[Number(assignmentId)] || null
+    const next = {
+      ...existing,
+      assignmentId: Number(assignmentId),
+      remainingSeconds:
+        typeof remainingSeconds === 'number' ? remainingSeconds : existing.remainingSeconds,
+      answers: answers || existing.answers || {},
+    }
+    drafts[key] = next
+    writeAllMockDrafts(drafts)
+    return { ...next, assignment }
+  },
+
+  async submitAttempt(assignmentId, { answers, timedOut, remainingSeconds }) {
+    const key = String(assignmentId)
+    const drafts = readAllMockDrafts()
+    const existing = drafts[key] || {}
+    const baseAssignment = MOCK_ASSIGNMENT_METADATA[Number(assignmentId)] || null
+    const next = {
+      ...existing,
+      assignmentId: Number(assignmentId),
+      attemptStatus: timedOut ? 'timed_out' : 'submitted',
+      remainingSeconds: timedOut ? 0 : (remainingSeconds ?? existing.remainingSeconds ?? 0),
+      answers: answers || existing.answers || {},
+    }
+    drafts[key] = next
+    writeAllMockDrafts(drafts)
+    return {
+      ...next,
+      assignment: baseAssignment ? { ...baseAssignment, editable: false } : null,
     }
   },
 }

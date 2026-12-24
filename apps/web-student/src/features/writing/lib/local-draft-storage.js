@@ -26,6 +26,7 @@ export function readLocalDraft(studentId, assignmentId) {
     }
     return {
       content: parsed.content,
+      answers: parsed.answers && typeof parsed.answers === 'object' ? parsed.answers : null,
       baseVersion: typeof parsed.baseVersion === 'number' ? parsed.baseVersion : 0,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
       synced: Boolean(parsed.synced),
@@ -35,12 +36,17 @@ export function readLocalDraft(studentId, assignmentId) {
   }
 }
 
-export function writeLocalDraft(studentId, assignmentId, { content, baseVersion = 0, synced = false }) {
+export function writeLocalDraft(
+  studentId,
+  assignmentId,
+  { content, answers = null, baseVersion = 0, synced = false },
+) {
   const storage = getStorage()
   if (!storage || !assignmentId) return
   try {
     const payload = {
       content: typeof content === 'string' ? content : '',
+      answers: answers && typeof answers === 'object' ? answers : null,
       baseVersion: typeof baseVersion === 'number' ? baseVersion : 0,
       updatedAt: new Date().toISOString(),
       synced: Boolean(synced),
@@ -51,9 +57,10 @@ export function writeLocalDraft(studentId, assignmentId, { content, baseVersion 
   }
 }
 
-export function markLocalDraftSynced(studentId, assignmentId, { content, version }) {
+export function markLocalDraftSynced(studentId, assignmentId, { content, answers = null, version }) {
   writeLocalDraft(studentId, assignmentId, {
     content,
+    answers,
     baseVersion: version,
     synced: true,
   })
@@ -69,28 +76,46 @@ export function clearLocalDraft(studentId, assignmentId) {
   }
 }
 
+export function serializeAnswers(answers) {
+  if (!answers || typeof answers !== 'object') return '{}'
+  const keys = Object.keys(answers)
+    .filter((key) => answers[key] != null && String(answers[key]) !== '')
+    .sort()
+  const sorted = {}
+  for (const key of keys) {
+    sorted[key] = String(answers[key])
+  }
+  return JSON.stringify(sorted)
+}
+
 /**
- * Reconcile server draft with local recovery copy safely:
+ * Reconcile server draft/answers with local recovery copy safely:
  * - Never overwrite a newer server version with an older local copy.
- * - Restore unsynchronized local content only when its baseVersion >= serverVersion.
+ * - Restore unsynchronized local content/answers only when baseVersion >= serverVersion.
  */
 export function reconcileDraft({ serverDraft, localDraft }) {
   const serverVersion = typeof serverDraft?.version === 'number' ? serverDraft.version : 0
   const serverContent = typeof serverDraft?.content === 'string' ? serverDraft.content : ''
+  const serverAnswers =
+    serverDraft?.answers && typeof serverDraft.answers === 'object' ? serverDraft.answers : {}
   const serverSavedAt = serverDraft?.savedAt || null
 
-  if (
+  const hasLocalChanges =
     localDraft &&
     !localDraft.synced &&
-    typeof localDraft.content === 'string' &&
     (localDraft.baseVersion ?? 0) >= serverVersion &&
-    localDraft.content !== serverContent
-  ) {
+    (localDraft.content !== serverContent ||
+      (localDraft.answers != null &&
+        serializeAnswers(localDraft.answers) !== serializeAnswers(serverAnswers)))
+
+  if (hasLocalChanges) {
     return {
-      content: localDraft.content,
+      content: typeof localDraft.content === 'string' ? localDraft.content : serverContent,
+      answers: localDraft.answers ? { ...serverAnswers, ...localDraft.answers } : serverAnswers,
       version: serverVersion,
       savedAt: serverSavedAt,
       lastSavedContent: serverContent,
+      lastSavedAnswers: serverAnswers,
       restoredFromLocal: true,
       hasUnsavedChanges: true,
     }
@@ -98,9 +123,11 @@ export function reconcileDraft({ serverDraft, localDraft }) {
 
   return {
     content: serverContent,
+    answers: serverAnswers,
     version: serverVersion,
     savedAt: serverSavedAt,
     lastSavedContent: serverContent,
+    lastSavedAnswers: serverAnswers,
     restoredFromLocal: false,
     hasUnsavedChanges: false,
   }
