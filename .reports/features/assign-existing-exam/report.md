@@ -34,11 +34,16 @@ Allow a teacher to assign a saved, approved exam to one or more classes and have
 ## 4. Verification
 
 - `npm run build` in `apps/web-teacher`: passed.
+- `npm run build` in `apps/web-student`: passed.
 - `git diff --check`: passed.
 - `apps/api/gradlew.bat test --tests "com.wisefi.api.class_management.StudentJoinClassIntegrationTests"`: blocked before test execution while downloading Gradle 9.9.4 (`Permission denied: getsockopt`).
 - Reviewer: one finding about student monitoring flags was addressed by exposing both flags in the dashboard response and gating each monitor in the student app.
 
-## 5. Open Issues / Follow-ups
+## 5. Evidence
+
+- Detailed acceptance and verification evidence: [evidence.md](evidence.md).
+
+## 6. Open Issues / Follow-ups
 
 - Restart the API so Flyway applies V7, then refresh the student dashboard after assigning.
 - Backend compilation and integration tests remain unverified until Gradle 9.9.4 is available locally or network access is allowed.
