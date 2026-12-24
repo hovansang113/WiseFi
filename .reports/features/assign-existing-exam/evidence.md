@@ -3,6 +3,7 @@
 - Branch: `feature/assign-existing-exam`
 - Commit: `9929f5b` (`feat: persist exam assignments for students`)
 - Scope: Teacher assignment flow, API persistence, student dashboard visibility
+- UI update: assignment modal grouped into mode cards, Exam settings, and class selection with a count/select-all action; the saved-exam action has explicit row alignment and responsive behavior.
 - Manual UI screenshots: Not captured in this environment.
 
 ## Acceptance evidence
@@ -14,13 +15,14 @@
 | Exam and Practice settings | `AssignExamRequest.java` validates mode/duration/rubric; `ExamAssignmentService.java` rejects invalid duration or Practice monitoring settings. | Implemented. |
 | Students see assignments for their classes | `StudentDashboardRepository.java:74-130` selects assignments by `ClassroomMemberEntity` for dashboard and class detail; `StudentDashboardService.java:48-72` maps those results into student responses. | Implemented; requires V7 migration and a dashboard reload. |
 | Monitoring follows teacher settings | Student response includes both flags; `apps/web-student/src/app/app.jsx:195-204` enables tab and camera monitoring independently based on those fields. | Implemented; reviewer re-check found no remaining Required/High issues. |
+| Assignment UI layout and multi-class selection | `apps/web-teacher/src/features/exams/pages/teacher-exam-page.jsx` and `teacher-exam-page.css` group mode settings, show selected class count/select-all, and keep Assign to Classes disabled until a class is selected. | Implemented; Vite production build passes. Browser screenshot not captured. |
 | Teacher receives success feedback | `apps/web-teacher/src/features/exams/pages/teacher-exam-page.jsx:103-112,208-212` shows a dismissible success toast after the API returns successfully. | Implemented. |
 
 ## Automated checks
 
 | Check | Command | Result |
 |---|---|---|
-| Teacher production build | `npm run build` from `apps/web-teacher` | Passed (Vite 7.3.8). |
+| Teacher production build | `npm run build` from `apps/web-teacher` | Passed after UI restyle (Vite 7.3.8). |
 | Student production build | `npm run build` from `apps/web-student` | Passed (Vite 7.3.8). |
 | API integration test | `.\gradlew.bat test --tests "com.wisefi.api.class_management.StudentJoinClassIntegrationTests"` from `apps/api` | Blocked before test execution: wrapper download of Gradle 9.9.4 failed with `Permission denied: getsockopt`. |
 | Whitespace check | `git diff --check` | Passed before commit. |
