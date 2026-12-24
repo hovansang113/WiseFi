@@ -24,6 +24,7 @@ export function StudentShell({
   activeNav = 'classes',
   breadcrumb,
   onNavigateDashboard,
+  onOpenProfile,
   onLogout,
   loggingOut = false,
   children,
@@ -141,7 +142,12 @@ export function StudentShell({
             <div className="flex min-w-0 items-center gap-2 truncate text-[13px]">{breadcrumb}</div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-[10px] rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] py-1 pl-[6px] pr-[10px]">
+          <button
+            type="button"
+            onClick={() => onOpenProfile?.()}
+            className="flex shrink-0 cursor-pointer items-center gap-[10px] rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] py-1 pl-[6px] pr-[10px] transition-colors hover:bg-[var(--color-bg-subtle)]"
+            aria-label="Mở hồ sơ học sinh"
+          >
             <span className="flex size-7 items-center justify-center rounded-full bg-[#dbeafe] text-[11px] font-bold text-[var(--color-text-teacher)]">
               {initials}
             </span>
@@ -149,7 +155,7 @@ export function StudentShell({
               {studentName}
             </span>
             <WiseFiBadge tone="blue">Học sinh</WiseFiBadge>
-          </div>
+          </button>
         </header>
 
         <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-5 sm:px-6">{children}</main>

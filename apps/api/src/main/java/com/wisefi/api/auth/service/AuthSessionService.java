@@ -32,6 +32,11 @@ public class AuthSessionService {
 		sessions.revoke(tokenHash(token), Instant.now());
 	}
 
+	@Transactional
+	public void revokeAll(long userId) {
+		sessions.revokeAllForUser(userId, Instant.now());
+	}
+
 	private static String tokenHash(String token) {
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));

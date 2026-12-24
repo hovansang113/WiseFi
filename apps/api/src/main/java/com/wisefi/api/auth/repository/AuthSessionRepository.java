@@ -23,4 +23,11 @@ public interface AuthSessionRepository extends JpaRepository<AuthSessionEntity, 
 			where s.tokenHash = :tokenHash and s.revokedAt is null
 			""")
 	void revoke(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
+
+	@Modifying
+	@Query("""
+			update AuthSessionEntity s set s.revokedAt = :now
+			where s.userId = :userId and s.revokedAt is null
+			""")
+	void revokeAllForUser(@Param("userId") long userId, @Param("now") Instant now);
 }

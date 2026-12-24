@@ -71,4 +71,12 @@ public class UserEntity {
 	public Instant getCreatedAt() {
 		return createdAt;
 	}
+
+	public void updateFullName(String fullName) {
+		this.fullName = fullName;
+	}
+
+	public void updatePasswordHash(String passwordHash) {
+		this.passwordHash = passwordHash;
+	}
 }
