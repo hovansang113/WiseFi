@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { ProctoringFaceSignals } from './proctoring-face-signals.jsx'
 
 const STATUS_LABELS = {
   idle: 'Chưa kết nối camera',
@@ -75,6 +76,7 @@ export function ProctoringCameraControl({ camera }) {
           className="mt-3 aspect-video w-full max-w-[360px] rounded-[8px] bg-slate-900 object-cover"
         />
       )}
+      <ProctoringFaceSignals camera={camera} videoRef={videoRef} />
       {camera.interruptedCount > 0 && (
         <p className="mt-2 text-[12px] text-[var(--color-text-secondary)]">
           Đã ghi nhận {camera.interruptedCount} lần gián đoạn camera trong phiên trình duyệt này.

@@ -45,6 +45,7 @@ export function useExamCameraMonitoring({ assignmentId, attemptId, enabled }) {
   }, [])
 
   useEffect(() => {
+    setSnapshot(proctoringCameraAdapter.getSnapshot(assignmentId, attemptId))
     setStream(null)
     setStatus('idle')
     setMessage('')
@@ -164,6 +165,8 @@ export function useExamCameraMonitoring({ assignmentId, attemptId, enabled }) {
 
   return {
     ...snapshot,
+    assignmentId,
+    attemptId,
     status,
     message,
     stream,
