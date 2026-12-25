@@ -108,12 +108,40 @@ export function PreExamPage({
     checkingRef.current = true
     setCheckingReadiness(true)
     setReadinessBlock(null)
+    let enteredFullscreen = false
     try {
+      if (info.mode === 'exam' && !document.fullscreenElement) {
+        const fullscreenTarget = document.documentElement
+        if (typeof fullscreenTarget?.requestFullscreen !== 'function') {
+          setReadinessBlock({
+            reason: 'FULLSCREEN_UNAVAILABLE',
+            title: 'Trình duyệt không hỗ trợ chế độ toàn màn hình',
+            message: 'Bài thi yêu cầu chế độ toàn màn hình. Hãy mở bài thi bằng trình duyệt được hỗ trợ rồi thử lại.',
+          })
+          return
+        }
+
+        try {
+          await fullscreenTarget.requestFullscreen()
+          enteredFullscreen = true
+        } catch {
+          setReadinessBlock({
+            reason: 'FULLSCREEN_DENIED',
+            title: 'Chưa thể bật chế độ toàn màn hình',
+            message: 'Hãy cho phép trang vào chế độ toàn màn hình rồi nhấn Làm bài để thử lại.',
+          })
+          return
+        }
+      }
+
       const readiness = await verifyPreExamReadiness({
         info,
         nowMs: Date.now() + clockOffsetMs,
       })
       if (!readiness.allowed) {
+        if (enteredFullscreen && document.fullscreenElement) {
+          void document.exitFullscreen?.().catch(() => {})
+        }
         setReadinessBlock(readiness)
         return
       }
@@ -409,7 +437,7 @@ export function PreExamPage({
             disabled={checkingReadiness}
             onClick={handleStartAssignment}
           >
-            {checkingReadiness ? 'Đang kiểm tra Camera…' : 'Start Assignment'}
+            {checkingReadiness ? 'Đang chuẩn bị vào bài…' : 'Làm bài'}
           </WiseFiButton>
         )}
       </div>

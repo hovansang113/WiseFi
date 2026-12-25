@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { isAssignmentNew, markAssignmentSeen } from '../lib/new-items.js'
 import { WiseFiBadge, WiseFiButton } from './wisefi-primitives.jsx'
@@ -91,10 +92,42 @@ export function AssignmentList({
   onEmptyAction,
 }) {
   const navigate = useNavigate()
+  const [fullscreenError, setFullscreenError] = useState('')
+  const [openingAssignmentId, setOpeningAssignmentId] = useState(null)
 
-  function handleOpenAssignment(item) {
+  async function handleOpenAssignment(item) {
+    if (openingAssignmentId === item.id) return
     markAssignmentSeen(studentId, item)
     const action = resolveAssignmentAction(item)
+
+    const isResumingExam =
+      item.mode === 'exam' &&
+      normalizeAssignmentStatus(item.status) === 'in_progress' &&
+      action.target.endsWith('/editor')
+
+    if (isResumingExam && !document.fullscreenElement) {
+      setFullscreenError('')
+      setOpeningAssignmentId(item.id)
+      const fullscreenTarget = document.documentElement
+      if (typeof fullscreenTarget?.requestFullscreen !== 'function') {
+        setFullscreenError(
+          'Trình duyệt này không hỗ trợ toàn màn hình. Hãy mở bài thi bằng trình duyệt được hỗ trợ.',
+        )
+        setOpeningAssignmentId(null)
+        return
+      }
+
+      try {
+        await fullscreenTarget.requestFullscreen()
+      } catch {
+        setFullscreenError(
+          'Chưa thể bật toàn màn hình. Hãy thử lại để tiếp tục làm bài thi.',
+        )
+        setOpeningAssignmentId(null)
+        return
+      }
+    }
+
     navigate(action.target, { state: { assignment: item } })
   }
 
@@ -118,6 +151,14 @@ export function AssignmentList({
 
   return (
     <div className="flex flex-col gap-3">
+      {fullscreenError && (
+        <p
+          role="alert"
+          className="rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800"
+        >
+          {fullscreenError}
+        </p>
+      )}
       {items.map((item) => {
         const normalizedStatus = normalizeAssignmentStatus(item.status)
         const meta = STATUS_META[item.status] || STATUS_META[normalizedStatus] || STATUS_META.not_started

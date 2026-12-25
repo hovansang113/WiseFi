@@ -2,7 +2,7 @@
 
 - Feature: Chống gian lận bằng ghi nhận tín hiệu để giáo viên xem xét
 - Branch: `feature/proctoring-tab-monitor`
-- Trạng thái: Phase 1 và 2 đã triển khai; Phase 3+ chưa bắt đầu
+- Trạng thái: Phase 1–3 đã triển khai trên nhánh; Phase 3 cần reviewer pass và device pilot
 - Figma tham khảo: [WiseFi AI Feedback — MVP v0.1](https://www.figma.com/design/IAbTjTmGgZV9xJoc3N3XxC/WiseFi-AI-Feedback-%E2%80%94-MVP-v0.1--UI---Design-System-?node-id=2-2)
 - Student workspace: `ST-07 · Student Writing Workspace` (`71:445`)
 
@@ -35,8 +35,13 @@ Ghi nhận tín hiệu tab/camera có thể cần giáo viên rà soát. Tín hi
 
 ### Phase 3 — Face Landmarker signals
 
-- Tích hợp riêng trong module proctoring, có feature flag.
-- Chỉ phát face absent/multiple faces sau threshold/debounce; không log từng frame.
+- Tích hợp riêng trong module proctoring, bật bằng `VITE_ENABLE_PROCTORING_FACE_SIGNALS=true` trong dev.
+- Chỉ chạy sau khi camera đã bật và học sinh đồng ý riêng với kiểm tra khuôn mặt.
+- Phân tích tối đa 2 khuôn mặt ở nhịp 2 frame/giây; ngưỡng mặc định 5 giây, có thể cấu hình từ 1–30 giây.
+- Chỉ phát face absent/multiple faces sau threshold; ghi transition cục bộ, không log từng frame.
+- Frame được xử lý trên thiết bị và không được ghi/upload. MediaPipe tải runtime/model bên ngoài và gửi metrics sử dụng/hiệu năng tới Google; consent UI nêu rõ điều này.
+- Lỗi tải model/inference chuyển sang trạng thái kỹ thuật riêng, không bị ghi thành face absent.
+- Cleanup animation frame, camera listeners và FaceLandmarker khi tắt consent, đổi attempt hoặc unmount.
 - Pilot thiết bị/ánh sáng và đánh giá false positive; chưa làm gaze detection.
 
 ### Phase 4 — Backend persistence và authorization
