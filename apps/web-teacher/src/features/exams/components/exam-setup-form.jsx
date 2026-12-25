@@ -12,6 +12,7 @@ export function ExamSetupForm({
   onRetryClasses, busy, generating, onGenerate,
 }) {
   const [file, setFile] = useState(null)
+  const [listeningFile, setListeningFile] = useState(null)
   const [fileError, setFileError] = useState('')
   const [formError, setFormError] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -47,8 +48,7 @@ export function ExamSetupForm({
       setFormError('Nhập yêu cầu hoặc chọn tài liệu để tạo đề.')
       return
     }
-    const audio = fields.get('listeningAudio')
-    if (isExam && !isValidListeningFile(audio)) {
+    if (isExam && !isValidListeningFile(listeningFile)) {
       setFormError(LISTENING_FILE_ERROR)
       return
     }
@@ -69,7 +69,7 @@ export function ExamSetupForm({
     }, {
       file,
       title: fields.get('title').trim(),
-      listening: isExam ? { file: audio, maxPlays: Number(fields.get('listeningMaxPlays')) } : null,
+      listening: isExam ? { file: listeningFile, maxPlays: Number(fields.get('listeningMaxPlays')) } : null,
     })
   }
 
@@ -116,7 +116,11 @@ export function ExamSetupForm({
               {Object.entries(EXAM_MODES).map(([mode, details]) => (
                 <label className="exam-mode" key={mode}>
                   <input type="radio" name="format" value={mode} checked={format === mode}
-                    onChange={() => onChangeFormat(mode)} />
+                    onChange={() => {
+                      setListeningFile(null)
+                      setFormError('')
+                      onChangeFormat(mode)
+                    }} />
                   <span><strong>{details.label}</strong><span>{details.description}</span></span>
                 </label>
               ))}
@@ -180,7 +184,11 @@ export function ExamSetupForm({
             <div className="exam-stimulus exam-stack">
               <strong>Phần nghe</strong>
               <p className="exam-muted">Tệp được lưu cùng đề để học sinh nghe khi làm bài.</p>
-              <ExamListeningFields required onFileChange={() => setFormError('')} />
+              <ExamListeningFields file={listeningFile} required
+                onFileChange={(value) => {
+                  setListeningFile(value)
+                  setFormError('')
+                }} />
             </div>
           )}
           {(fileError || formError) && <p className="exam-notice exam-notice--error" role="alert">{fileError || formError}</p>}

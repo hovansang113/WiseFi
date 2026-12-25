@@ -10,7 +10,6 @@ export function ExamListeningAudio({ versionId, audio, approved, onSave }) {
   const [previewUrl, setPreviewUrl] = useState('')
   const [loadingPreview, setLoadingPreview] = useState(false)
   const previewRequest = useRef(null)
-  const fileInput = useRef(null)
   useEffect(() => () => previewRequest.current?.abort(), [])
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
 
@@ -39,7 +38,6 @@ export function ExamListeningAudio({ versionId, audio, approved, onSave }) {
       await onSave(file, Number(maxPlays))
       setFile(null)
       setPreviewUrl('')
-      if (fileInput.current) fileInput.current.value = ''
     } catch (failure) {
       setError(failure.status === 413 ? 'Tệp nghe vượt quá 5 MB.' : failure.message)
     }
@@ -57,7 +55,7 @@ export function ExamListeningAudio({ versionId, audio, approved, onSave }) {
       </p>
       {versionId && !approved && (
         <>
-          <ExamListeningFields fileInput={fileInput} initialMaxPlays={maxPlays} onMaxPlaysChange={setMaxPlays}
+          <ExamListeningFields file={file} initialMaxPlays={maxPlays} onMaxPlaysChange={setMaxPlays}
             onFileChange={(value) => { setFile(value); setError('') }} />
           <div className="exam-actions">
             <WiseFiButton type="button" variant="soft" onClick={save}
