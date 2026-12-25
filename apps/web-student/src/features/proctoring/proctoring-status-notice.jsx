@@ -9,11 +9,13 @@ export function ProctoringStatusNotice({ monitoring }) {
         aria-live="polite"
         className="rounded-[10px] border border-[var(--color-border-student,#a7f3d0)] bg-[var(--color-bg-student-soft,#ecfdf5)] px-3 py-2.5 text-[13px] text-[var(--color-text-student,#065f46)]"
       >
-        <p className="font-semibold">Chế độ giám sát tab đang bật</p>
+        <p className="font-semibold">Kiểm soát tab và toàn màn hình đang bật</p>
         <p className="mt-1">
           {monitoring.localLoggingEnabled
             ? 'Tín hiệu rời tab được lưu cục bộ trong phiên trình duyệt này, chưa gửi lên máy chủ.'
-            : 'Chưa bật ghi nhận sự kiện lên máy chủ.'}{' '}
+            : monitoring.eventRecordingRequested
+              ? 'Sự kiện rời tab chưa được ghi lên máy chủ.'
+              : 'Bài thi này không ghi nhật ký sự kiện rời tab.'}{' '}
           Giao diện bài thi sẽ tạm khóa khi bạn rời tab và mở lại khi bạn xác nhận tiếp tục.
           {monitoring.eventCount > 0 && ` Đã ghi nhận ${monitoring.eventCount} lượt rời tab.`}
         </p>
@@ -31,8 +33,14 @@ export function ProctoringStatusNotice({ monitoring }) {
               Bài thi đang tạm khóa
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Bạn đã rời tab bài thi. Hãy quay lại và xác nhận để tiếp tục.
+              Bạn đã rời tab, chuyển sang ứng dụng khác hoặc thoát toàn màn hình. Hãy quay lại và
+              vào toàn màn hình để tiếp tục.
             </p>
+            {monitoring.resumeError && (
+              <p role="alert" className="mt-3 text-sm font-medium text-red-700">
+                {monitoring.resumeError}
+              </p>
+            )}
             <button
               type="button"
               autoFocus
