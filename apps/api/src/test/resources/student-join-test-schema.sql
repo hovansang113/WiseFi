@@ -67,6 +67,8 @@ CREATE TABLE assignments (
     duration_seconds INTEGER,
     monitor_tab BOOLEAN NOT NULL DEFAULT FALSE,
     recording_required BOOLEAN NOT NULL DEFAULT FALSE,
+    due_at TIMESTAMP(6) WITH TIME ZONE,
+    rubric_code VARCHAR(32) NOT NULL DEFAULT 'general',
     assigned_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -76,9 +78,12 @@ CREATE TABLE attempts (
     classroom_id BIGINT NOT NULL REFERENCES classrooms(id),
     student_id BIGINT NOT NULL REFERENCES users(id),
     status VARCHAR(32) NOT NULL DEFAULT 'awaiting_permission',
+    answers CLOB NOT NULL DEFAULT '{}',
+    save_revision INTEGER NOT NULL DEFAULT 0,
     started_at TIMESTAMP(6) WITH TIME ZONE,
     deadline_at TIMESTAMP(6) WITH TIME ZONE,
-    submitted_at TIMESTAMP(6) WITH TIME ZONE
+    submitted_at TIMESTAMP(6) WITH TIME ZONE,
+    remaining_seconds INTEGER
 );
 
 CREATE TABLE attempt_results (

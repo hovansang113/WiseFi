@@ -28,7 +28,7 @@ test('mock adapter supports consecutive joins, duplicate rejection, locked class
 
   const afterJoinDashboard = await studentClassroomMockAdapter.getDashboard()
   assert.equal(afterJoinDashboard.classes.length, 2)
-  assert.equal(afterJoinDashboard.recentAssignments.length, 4)
+  assert.equal(afterJoinDashboard.recentAssignments.length, 6)
 
   await assert.rejects(
     () => studentClassroomMockAdapter.joinClassByCode('ENG-10A'),

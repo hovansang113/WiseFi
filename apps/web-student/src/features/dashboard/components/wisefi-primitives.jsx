@@ -22,7 +22,7 @@ const BADGE_TONES = {
   gray: 'bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]',
 }
 
-export function WiseFiBadge({ tone = 'blue', className, children }) {
+export function WiseFiBadge({ tone = 'blue', className, children, ...props }) {
   return (
     <span
       className={cn(
@@ -30,6 +30,7 @@ export function WiseFiBadge({ tone = 'blue', className, children }) {
         BADGE_TONES[tone] || BADGE_TONES.blue,
         className,
       )}
+      {...props}
     >
       {children}
     </span>

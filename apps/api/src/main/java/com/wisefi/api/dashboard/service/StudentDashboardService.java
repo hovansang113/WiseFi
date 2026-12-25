@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import com.wisefi.api.attempt.service.AttemptFinalizationService;
 import com.wisefi.api.dashboard.dto.response.StudentAssignmentItem;
 import com.wisefi.api.dashboard.dto.response.StudentClassDetailResponse;
 import com.wisefi.api.dashboard.dto.response.StudentClassroomSummary;
@@ -24,14 +25,27 @@ import org.springframework.transaction.annotation.Transactional;
 public class StudentDashboardService {
 	private final UserRepository users;
 	private final StudentDashboardRepository repository;
+	private final AttemptFinalizationService finalizationService;
 
 	public StudentDashboardService(UserRepository users, StudentDashboardRepository repository) {
+		this(users, repository, null);
+	}
+
+	@org.springframework.beans.factory.annotation.Autowired
+	public StudentDashboardService(
+			UserRepository users,
+			StudentDashboardRepository repository,
+			AttemptFinalizationService finalizationService) {
 		this.users = users;
 		this.repository = repository;
+		this.finalizationService = finalizationService;
 	}
 
 	@Transactional(readOnly = true)
 	public Optional<StudentDashboardResponse> getDashboard(long studentId) {
+		if (finalizationService != null) {
+			finalizationService.finalizeExpiredForStudent(studentId);
+		}
 		return findActiveStudent(studentId)
 				.map(user -> {
 					var student = new StudentSummary(
@@ -61,6 +75,9 @@ public class StudentDashboardService {
 
 	@Transactional(readOnly = true)
 	public Optional<StudentClassDetailResponse> getClassDetail(long studentId, long classId) {
+		if (finalizationService != null) {
+			finalizationService.finalizeExpiredForStudent(studentId);
+		}
 		return findActiveStudent(studentId)
 				.flatMap(student -> repository.findEnrolledClassroom(studentId, classId))
 				.map(row -> {
@@ -124,7 +141,10 @@ public class StudentDashboardService {
 				status,
 				row.getAttemptId(),
 				score,
-				row.getAssignedAt()
+				row.getAssignedAt(),
+				row.getDueAt(),
+				row.getMonitorTab(),
+				row.getRecordingRequired()
 		);
 	}
 

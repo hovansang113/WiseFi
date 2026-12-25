@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Navigate,
@@ -9,7 +9,7 @@ import {
   useParams,
   useSearchParams,
 } from 'react-router'
-import { AuthProvider, LoginPage, useAuth } from '@wisefi/auth'
+import { AuthProvider, LoginPage, SessionExpiredModal, useAuth } from '@wisefi/auth'
 import { portal } from '../features/auth/portal.js'
 import { RegisterPage } from '../features/auth/register-page.jsx'
 import { studentClassroomApi } from '../features/dashboard/api/student-classroom-api.js'
@@ -22,10 +22,14 @@ import {
   savePendingJoinCode,
 } from '../features/dashboard/lib/join-code.js'
 import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
+import { PreExamPage } from '../features/pre-exam/pages/pre-exam-page.jsx'
+import { SubmissionStatusPage } from '../features/submission/pages/submission-status-page.jsx'
 import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
 import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { StudentDashboardPage } from '../features/dashboard/pages/student-dashboard-page.jsx'
+import { WritingEditorPage } from '../features/writing/pages/writing-editor-page.jsx'
+import { ProfilePage } from '../features/profile/pages/profile-page.jsx'
 
 function StudentDashboardRoute({
   dashboard,
@@ -57,6 +61,7 @@ function StudentDashboardRoute({
         </>
       }
       onNavigateDashboard={() => navigate('/dashboard')}
+      onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
@@ -152,6 +157,7 @@ function StudentClassDetailRoute({
         </>
       }
       onNavigateDashboard={() => navigate('/dashboard')}
+      onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
@@ -167,7 +173,14 @@ function StudentClassDetailRoute({
   )
 }
 
-function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
+function StudentAssignmentRoute({
+  dashboard,
+  loading,
+  loggingOut,
+  onLogout,
+  onUnauthorized,
+  onRefreshDashboard,
+}) {
   const { assignmentId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -184,7 +197,9 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
       ? 'editor'
       : location.pathname.endsWith('/results')
         ? 'results'
-        : 'detail'
+        : location.pathname.endsWith('/submitted') || location.pathname.endsWith('/submission')
+          ? 'submitted'
+          : 'detail'
 
   const isActiveExamEditor =
     matchedAssignment?.mode === 'exam' &&
@@ -195,12 +210,12 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
   const tabMonitoring = useExamTabMonitoring({
     assignmentId: matchedAssignment?.id,
     attemptId: matchedAssignment?.attemptId,
-    enabled: isActiveExamEditor,
+    enabled: isActiveExamEditor && matchedAssignment?.monitorTab === true,
   })
   const cameraMonitoring = useExamCameraMonitoring({
     assignmentId: matchedAssignment?.id,
     attemptId: matchedAssignment?.attemptId,
-    enabled: isActiveExamEditor,
+    enabled: isActiveExamEditor && matchedAssignment?.recordingRequired === true,
   })
 
   return (
@@ -223,17 +238,69 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout }) {
         </>
       }
       onNavigateDashboard={() => navigate('/dashboard')}
+      onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
-      <AssignmentHandoffPage
-        assignment={matchedAssignment}
-        targetScreen={targetScreen}
-        tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
-        loading={loading && !stateAssignment}
-        onBackToClass={(classId) => navigate(`/classes/${classId}`)}
-        onBackToDashboard={() => navigate('/dashboard')}
-      />
+      {targetScreen === 'pre-exam' ? (
+        <PreExamPage
+          assignmentId={assignmentId}
+          initialAssignment={matchedAssignment}
+          onUnauthorized={onUnauthorized}
+          onStartEditor={(readyInfo, meta) =>
+            navigate(`/assignments/${assignmentId}/editor`, {
+              state: {
+                assignment: { ...(matchedAssignment || {}), ...readyInfo },
+                cameraReadinessVerified: Boolean(meta?.cameraReadinessVerified),
+              },
+            })
+          }
+          onOpenSubmission={() =>
+            navigate(`/assignments/${assignmentId}/submitted`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+        />
+      ) : targetScreen === 'editor' ? (
+        <WritingEditorPage
+          assignmentId={assignmentId}
+          assignment={matchedAssignment}
+          student={dashboard?.student}
+          tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
+          loadingAssignment={loading && !stateAssignment}
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+          onUnauthorized={onUnauthorized}
+          onSubmitted={() => {
+            onRefreshDashboard?.()
+            navigate(`/assignments/${assignmentId}/submitted`, {
+              state: { assignment: matchedAssignment },
+            })
+          }}
+        />
+      ) : (
+        <SubmissionStatusPage
+          assignmentId={assignmentId}
+          initialAssignment={matchedAssignment}
+          routeHints={location.state || {}}
+          viewMode={targetScreen === 'results' ? 'results' : 'confirmation'}
+          onUnauthorized={onUnauthorized}
+          onOpenDetailedResults={() =>
+            navigate(`/assignments/${assignmentId}/results`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
+          onOpenPreExam={() =>
+            navigate(`/assignments/${assignmentId}/pre-exam`, {
+              state: { assignment: matchedAssignment },
+            })
+          }
+          onBackToClass={(classId) => navigate(`/classes/${classId}`)}
+          onBackToDashboard={() => navigate('/dashboard')}
+        />
+      )}
     </StudentShell>
   )
 }
@@ -250,8 +317,50 @@ function StudentJoinLinkRoute({ onInviteCode }) {
   return <Navigate to="/dashboard" replace />
 }
 
+function StudentProfileRoute({
+  dashboard,
+  loggingOut,
+  onLogout,
+  onProfileUpdated,
+  onPasswordChanged,
+  onUnauthorized,
+}) {
+  const navigate = useNavigate()
+
+  return (
+    <StudentShell
+      student={dashboard?.student}
+      activeNav=""
+      breadcrumb={
+        <>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="cursor-pointer font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+          >
+            ← Lớp học của tôi
+          </button>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="truncate font-semibold text-[var(--color-text-primary)]">Hồ sơ cá nhân</span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onOpenProfile={() => navigate('/profile')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <ProfilePage
+        onBack={() => navigate('/dashboard')}
+        onProfileUpdated={onProfileUpdated}
+        onPasswordChanged={onPasswordChanged}
+        onUnauthorized={onUnauthorized}
+      />
+    </StudentShell>
+  )
+}
+
 function StudentWorkspace() {
-  const { isSignedIn, checkingSession, signOut } = useAuth()
+  const { isSignedIn, checkingSession, signOut, clearSession } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [dashboard, setDashboard] = useState(null)
@@ -262,8 +371,20 @@ function StudentWorkspace() {
   const [joinSubmitting, setJoinSubmitting] = useState(false)
   const [prefilledJoinCode, setPrefilledJoinCode] = useState('')
   const [recentJoinedClass, setRecentJoinedClass] = useState(null)
+  const [sessionExpiredModalOpen, setSessionExpiredModalOpen] = useState(false)
+  const passwordChangedPendingRef = useRef(false)
+  const expireTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (expireTimerRef.current) {
+        window.clearTimeout(expireTimerRef.current)
+      }
+    }
+  }, [])
 
   const handleUnauthorized = useCallback(async () => {
+    if (passwordChangedPendingRef.current) return
     await signOut().catch(() => {})
   }, [signOut])
 
@@ -317,6 +438,42 @@ function StudentWorkspace() {
     },
     [loadDashboard],
   )
+
+  const handlePasswordChanged = useCallback(() => {
+    passwordChangedPendingRef.current = true
+    if (expireTimerRef.current) {
+      window.clearTimeout(expireTimerRef.current)
+    }
+    expireTimerRef.current = window.setTimeout(() => {
+      setSessionExpiredModalOpen(true)
+    }, 2000)
+  }, [])
+
+  const handleReloginAfterPasswordChange = useCallback(() => {
+    passwordChangedPendingRef.current = false
+    setSessionExpiredModalOpen(false)
+    clearSession()
+    navigate('/login', { replace: true, state: { passwordChanged: true } })
+  }, [clearSession, navigate])
+
+  const handleProfileUpdated = useCallback((updated) => {
+    setDashboard((prev) => {
+      if (!prev?.student) return prev
+      const words = (updated.fullName || '').trim().split(/\s+/).filter(Boolean)
+      const initials =
+        words.length >= 2
+          ? `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase()
+          : (updated.fullName || 'HS').slice(0, 2).toUpperCase()
+      return {
+        ...prev,
+        student: {
+          ...prev.student,
+          fullName: updated.fullName,
+          initials,
+        },
+      }
+    })
+  }, [])
 
   async function handleLogout() {
     if (loggingOut) return
@@ -391,6 +548,21 @@ function StudentWorkspace() {
               loading={loading}
               loggingOut={loggingOut}
               onLogout={handleLogout}
+              onUnauthorized={handleUnauthorized}
+              onRefreshDashboard={() => void loadDashboard({ silent: true })}
+            />
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <StudentProfileRoute
+              dashboard={dashboard}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+              onProfileUpdated={handleProfileUpdated}
+              onPasswordChanged={handlePasswordChanged}
+              onUnauthorized={handleUnauthorized}
             />
           }
         />
@@ -423,6 +595,10 @@ function StudentWorkspace() {
           />
         </div>
       )}
+      <SessionExpiredModal
+        open={sessionExpiredModalOpen}
+        onRelogin={handleReloginAfterPasswordChange}
+      />
     </>
   )
 }
