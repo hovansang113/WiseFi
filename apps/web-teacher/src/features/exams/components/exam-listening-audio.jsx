@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { examsApi } from '../api/exams-api.js'
+import { ExamListeningFields, isValidListeningFile, LISTENING_FILE_ERROR } from './exam-listening-fields.jsx'
 
 export function ExamListeningAudio({ versionId, audio, approved, onSave }) {
   const [file, setFile] = useState(null)
@@ -30,8 +31,8 @@ export function ExamListeningAudio({ versionId, audio, approved, onSave }) {
 
   async function save() {
     setError('')
-    if (file && (file.size < 1 || file.size > 5 * 1024 * 1024 || !/\.(mp3|wav)$/i.test(file.name))) {
-      setError('Hãy chọn tệp MP3 hoặc WAV có nội dung, tối đa 5 MB.')
+    if (file && !isValidListeningFile(file)) {
+      setError(LISTENING_FILE_ERROR)
       return
     }
     try {
@@ -56,17 +57,8 @@ export function ExamListeningAudio({ versionId, audio, approved, onSave }) {
       </p>
       {versionId && !approved && (
         <>
-          <div className="exam-grid">
-            <label className="exam-field">Tệp MP3 hoặc WAV, tối đa 5 MB
-              <input ref={fileInput} type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" onChange={(event) => {
-                setFile(event.target.files[0] ?? null)
-                setError('')
-              }} />
-            </label>
-            <label className="exam-field">Số lượt nghe tối đa
-              <input type="number" min="1" max="10" value={maxPlays} onChange={(event) => setMaxPlays(event.target.value)} />
-            </label>
-          </div>
+          <ExamListeningFields fileInput={fileInput} initialMaxPlays={maxPlays} onMaxPlaysChange={setMaxPlays}
+            onFileChange={(value) => { setFile(value); setError('') }} />
           <div className="exam-actions">
             <WiseFiButton type="button" variant="soft" onClick={save}
               disabled={!validLimit || (!file && (!audio || Number(maxPlays) === audio.maxPlays))}>

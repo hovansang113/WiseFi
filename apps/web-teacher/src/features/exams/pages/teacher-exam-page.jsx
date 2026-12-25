@@ -81,7 +81,7 @@ export function TeacherExamPage({
       setEditing(false)
       if (message) setNotice({ message, nearPreview: true })
       if (operation === 'generate' || operation === 'open') scrollTo(preview)
-      if (operation === 'save' || operation === 'approve') {
+      if (operation === 'save' || operation === 'approve' || (operation === 'generate' && result.versionId)) {
         setRefresh((current) => current + 1)
         setPage(0)
       }
@@ -93,10 +93,14 @@ export function TeacherExamPage({
     }
   }
 
-  function generate(request, file, customTitle) {
+  function generate(request, { file, title, listening }) {
+    if (listening) {
+      return run('generate', () => examsApi.generateWithListening(request, { file, title, listening }),
+        'Đã lưu bản nháp và tệp nghe. Kiểm tra nội dung trước khi duyệt đề.')
+    }
     return run('generate', async () => {
       const result = await examsApi.generate(request, file)
-      return customTitle ? { ...result, content: { ...result.content, title: customTitle } } : result
+      return title ? { ...result, content: { ...result.content, title } } : result
     })
   }
 

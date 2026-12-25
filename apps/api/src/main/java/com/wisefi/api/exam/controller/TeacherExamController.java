@@ -16,8 +16,9 @@ import com.wisefi.api.exam.service.ExamListeningAudioService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import org.springframework.http.HttpStatus;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -60,6 +61,16 @@ public class TeacherExamController {
 	public GeneratedExamResponse generateFromFile(@Valid @RequestPart("request") GenerateExamRequest request,
 			@RequestPart("file") MultipartFile file) {
 		return generation.generate(request, file);
+	}
+
+	@PostMapping(value = "/generate-with-listening", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@ResponseStatus(HttpStatus.CREATED)
+	public ExamVersionResponse generateWithListening(@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestPart("request") GenerateExamRequest request,
+			@RequestPart(name = "file", required = false) MultipartFile sourceFile,
+			@RequestPart("listeningAudio") MultipartFile audio, @RequestParam int maxPlays,
+			@RequestParam(defaultValue = "") @Size(max = 160) String title) {
+		return listeningAudio.generateDraft(teacherId(jwt), request, sourceFile, audio, maxPlays, title);
 	}
 
 	@GetMapping

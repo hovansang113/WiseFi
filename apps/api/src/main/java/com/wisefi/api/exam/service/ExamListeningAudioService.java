@@ -4,9 +4,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
+import com.wisefi.api.exam.dto.ExamContent;
+import com.wisefi.api.exam.dto.ExamLayout.Format;
+import com.wisefi.api.exam.dto.request.GenerateExamRequest;
+import com.wisefi.api.exam.dto.request.SaveExamDraftRequest;
+import com.wisefi.api.exam.dto.response.ExamVersionResponse;
 import com.wisefi.api.exam.dto.response.ListeningAudioInfo;
-import com.wisefi.api.exam.repository.ExamVersionRepository;
 import com.wisefi.api.exam.integration.document.DocumentTextExtractor;
+import com.wisefi.api.exam.repository.ExamVersionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,10 +24,31 @@ public class ExamListeningAudioService {
 	private static final int MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 	private final ExamVersionRepository versions;
 	private final ObjectMapper mapper;
+	private final ExamGenerationService generation;
+	private final ExamDraftService drafts;
 
-	public ExamListeningAudioService(ExamVersionRepository versions, ObjectMapper mapper) {
+	public ExamListeningAudioService(ExamVersionRepository versions, ObjectMapper mapper,
+			ExamGenerationService generation, ExamDraftService drafts) {
 		this.versions = versions;
 		this.mapper = mapper;
+		this.generation = generation;
+		this.drafts = drafts;
+	}
+
+	public ExamVersionResponse generateDraft(long teacherId, GenerateExamRequest request, MultipartFile sourceFile,
+			MultipartFile audio, int maxPlays, String title) {
+		if (request.format() != Format.EXAM) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chỉ bài thi có phần nghe.");
+		}
+		validateMaxPlays(maxPlays);
+		var upload = readUpload(audio);
+		var generated = generation.generate(request, sourceFile);
+		var content = generated.content();
+		if (!title.isBlank()) {
+			content = new ExamContent(title.strip(), content.instructions(), content.questions(), content.layout());
+		}
+		var draft = new SaveExamDraftRequest(content, generated.prompt(), generated.sourceName());
+		return drafts.createWithListening(teacherId, draft, upload, maxPlays);
 	}
 
 	@Transactional
@@ -37,9 +63,7 @@ public class ExamListeningAudioService {
 		if (!listeningSection) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Đề này không có phần nghe.");
 		}
-		if (maxPlays < 1 || maxPlays > 10) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số lượt nghe phải từ 1 đến 10.");
-		}
+		validateMaxPlays(maxPlays);
 		if (file != null) {
 			var upload = readUpload(file);
 			versions.updateListeningAudio(versionId, upload.fileName(), upload.contentType(), upload.bytes(), maxPlays);
@@ -58,6 +82,12 @@ public class ExamListeningAudioService {
 				.filter(exam -> exam.getListeningMaxPlays() != null)
 				.orElseThrow(ExamListeningAudioService::notFound);
 		return new Audio(version.getListeningContentType(), versions.findListeningBytes(versionId));
+	}
+
+	private static void validateMaxPlays(int maxPlays) {
+		if (maxPlays < 1 || maxPlays > 10) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số lượt nghe phải từ 1 đến 10.");
+		}
 	}
 
 	private static Upload readUpload(MultipartFile file) {
@@ -92,5 +122,5 @@ public class ExamListeningAudioService {
 
 	public record Audio(String contentType, byte[] bytes) {}
 
-	private record Upload(String fileName, String contentType, byte[] bytes) {}
+	record Upload(String fileName, String contentType, byte[] bytes) {}
 }

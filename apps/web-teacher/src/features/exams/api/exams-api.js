@@ -7,16 +7,27 @@ function json(method, body) {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
 }
 
+function generationForm(request, file) {
+  const body = new FormData()
+  body.append('request', new Blob([JSON.stringify(request)], { type: 'application/json' }))
+  if (file) body.append('file', file)
+  return body
+}
+
 export const examsApi = {
   generate(request, file) {
     const path = `${EXAMS_PATH}/generate`
     const config = { timeout: GENERATION_TIMEOUT }
     if (!file) return teacherRequest(path, json('POST', request), config)
 
-    const body = new FormData()
-    body.append('request', new Blob([JSON.stringify(request)], { type: 'application/json' }))
-    body.append('file', file)
-    return teacherRequest(path, { method: 'POST', body }, config)
+    return teacherRequest(path, { method: 'POST', body: generationForm(request, file) }, config)
+  },
+  generateWithListening(request, { file, title, listening }) {
+    const body = generationForm(request, file)
+    body.append('listeningAudio', listening.file)
+    body.append('maxPlays', String(listening.maxPlays))
+    body.append('title', title)
+    return teacherRequest(`${EXAMS_PATH}/generate-with-listening`, { method: 'POST', body }, { timeout: GENERATION_TIMEOUT })
   },
   list: (page, signal) => teacherRequest(`${EXAMS_PATH}?page=${page}`, { signal }),
   get: (id) => teacherRequest(`${EXAMS_PATH}/versions/${id}`),

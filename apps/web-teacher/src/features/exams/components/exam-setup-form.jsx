@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import iconDocument from '../../dashboard/assets/icon-submissions.svg'
 import { EXAM_MODES } from '../exam-modes.js'
+import { ExamListeningFields, isValidListeningFile, LISTENING_FILE_ERROR } from './exam-listening-fields.jsx'
 
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 const MAX_FILE_SIZE = 5 * 1024 * 1024
@@ -46,6 +47,11 @@ export function ExamSetupForm({
       setFormError('Nhập yêu cầu hoặc chọn tài liệu để tạo đề.')
       return
     }
+    const audio = fields.get('listeningAudio')
+    if (isExam && !isValidListeningFile(audio)) {
+      setFormError(LISTENING_FILE_ERROR)
+      return
+    }
     setFormError('')
     const duration = fields.get('duration')
     onGenerate({
@@ -60,7 +66,11 @@ export function ExamSetupForm({
           ? { examCode: fields.get('examCode').trim(), essayWordCount: Number(fields.get('essayWords')) }
           : duration ? { durationMinutes: Number(duration) } : {}),
       },
-    }, file, fields.get('title').trim())
+    }, {
+      file,
+      title: fields.get('title').trim(),
+      listening: isExam ? { file: audio, maxPlays: Number(fields.get('listeningMaxPlays')) } : null,
+    })
   }
 
   return (
@@ -166,6 +176,13 @@ export function ExamSetupForm({
               </div>}
             </div>
           </div>
+          {isExam && (
+            <div className="exam-stimulus exam-stack">
+              <strong>Phần nghe</strong>
+              <p className="exam-muted">Tệp được lưu cùng đề để học sinh nghe khi làm bài.</p>
+              <ExamListeningFields required onFileChange={() => setFormError('')} />
+            </div>
+          )}
           {(fileError || formError) && <p className="exam-notice exam-notice--error" role="alert">{fileError || formError}</p>}
           <div className="exam-actions exam-actions--end">
             <WiseFiButton type="submit" disabled={Boolean(fileError)}>

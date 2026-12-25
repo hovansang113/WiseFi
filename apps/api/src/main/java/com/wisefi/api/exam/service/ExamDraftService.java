@@ -65,10 +65,22 @@ public class ExamDraftService {
 
 	@Transactional
 	public ExamVersionResponse create(long teacherId, SaveExamDraftRequest request) {
+		return response(createVersion(teacherId, request));
+	}
+
+	@Transactional
+	public ExamVersionResponse createWithListening(long teacherId, SaveExamDraftRequest request,
+			ExamListeningAudioService.Upload upload, int maxPlays) {
+		var version = createVersion(teacherId, request);
+		versions.updateListeningAudio(version.getId(), upload.fileName(), upload.contentType(), upload.bytes(), maxPlays);
+		return response(version, new ListeningAudioInfo(upload.fileName(), maxPlays));
+	}
+
+	private ExamVersionEntity createVersion(long teacherId, SaveExamDraftRequest request) {
 		var exam = exams.save(new ExamEntity(teacherId));
 		var version = new ExamVersionEntity(exam.getId());
 		write(version, request);
-		return response(versions.save(version));
+		return versions.save(version);
 	}
 
 	@Transactional
@@ -135,6 +147,12 @@ public class ExamDraftService {
 	}
 
 	private ExamVersionResponse response(ExamVersionEntity version) {
+		var listeningAudio = version.getListeningMaxPlays() == null ? null
+				: new ListeningAudioInfo(version.getListeningFileName(), version.getListeningMaxPlays());
+		return response(version, listeningAudio);
+	}
+
+	private ExamVersionResponse response(ExamVersionEntity version, ListeningAudioInfo listeningAudio) {
 		var answers = mapper.readTree(version.getAnswerKey());
 		var explanations = version.getAnswerExplanations() == null ? mapper.createObjectNode()
 				: mapper.readTree(version.getAnswerExplanations());
@@ -155,9 +173,7 @@ public class ExamDraftService {
 		return new ExamVersionResponse(version.getId(),
 				new ExamContent(version.getTitle(), version.getInstructions(), questions, layout),
 				version.getAuthoringPrompt(), sourceName, version.getApprovedAt(),
-				hasListening(layout) && version.getListeningMaxPlays() != null
-						? new ListeningAudioInfo(version.getListeningFileName(), version.getListeningMaxPlays())
-						: null);
+				hasListening(layout) ? listeningAudio : null);
 	}
 
 	private static boolean hasListening(ExamLayout layout) {
