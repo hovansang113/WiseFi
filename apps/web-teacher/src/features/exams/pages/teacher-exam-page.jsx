@@ -81,7 +81,7 @@ export function TeacherExamPage({
       setEditing(false)
       if (message) setNotice({ message, nearPreview: true })
       if (operation === 'generate' || operation === 'open') scrollTo(preview)
-      if (operation === 'save' || operation === 'approve') {
+      if (operation === 'save' || operation === 'approve' || (operation === 'generate' && result.versionId)) {
         setRefresh((current) => current + 1)
         setPage(0)
       }
@@ -93,11 +93,29 @@ export function TeacherExamPage({
     }
   }
 
-  function generate(request, file, customTitle) {
+  function generate(request, { file, title, listening }) {
+    if (listening) {
+      return run('generate', () => examsApi.generateWithListening(request, { file, title, listening }),
+        'Đã lưu bản nháp và tệp nghe. Kiểm tra nội dung trước khi duyệt đề.')
+    }
     return run('generate', async () => {
       const result = await examsApi.generate(request, file)
-      return customTitle ? { ...result, content: { ...result.content, title: customTitle } } : result
+      return title ? { ...result, content: { ...result.content, title } } : result
     })
+  }
+
+  async function saveListening(file, maxPlays) {
+    if (action || !draft?.versionId) return
+    const { versionId } = draft
+    setAction('listening')
+    setNotice(null)
+    try {
+      const listeningAudio = await examsApi.saveListening(versionId, file, maxPlays)
+      setDraft((current) => current?.versionId === versionId ? { ...current, listeningAudio } : current)
+      setNotice({ message: 'Đã lưu tệp và số lượt nghe.', nearPreview: true })
+    } finally {
+      setAction('')
+    }
   }
 
   async function assignExam(request) {
@@ -159,6 +177,7 @@ export function TeacherExamPage({
               setDirty(true)
             }}
             onSave={() => run('save', () => examsApi.save(draft), 'Đã lưu bản nháp.')}
+            onSaveListening={saveListening}
             onApprove={() => run('approve', () => examsApi.approve(draft.versionId), 'Đã duyệt đề.')} />
         </div>
       )}

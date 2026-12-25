@@ -9,7 +9,9 @@ function getAuthToken() {
   }
 }
 
-export async function teacherRequest(path, options = {}, { apiRoot = '/api/teacher', timeout = REQUEST_TIMEOUT_MS } = {}) {
+export async function teacherRequest(path, options = {}, {
+  apiRoot = '/api/teacher', timeout = REQUEST_TIMEOUT_MS, responseType = 'json',
+} = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
@@ -31,7 +33,7 @@ export async function teacherRequest(path, options = {}, { apiRoot = '/api/teach
       error.invalidFields = body?.invalidFields
       throw error
     }
-    return await response.json()
+    return responseType === 'blob' ? await response.blob() : await response.json()
   } finally {
     clearTimeout(timer)
   }

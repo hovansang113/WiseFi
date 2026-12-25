@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { ProctoringStatusNotice } from '../../proctoring/proctoring-status-notice.jsx'
+import { ListeningPlayer } from '../components/listening-player.jsx'
 import {
   formatRemainingTime,
   formatSavedTime,
@@ -439,10 +440,10 @@ export function WritingEditorPage({
                           {section.readingPassage}
                         </p>
                       )}
-                      {section.listeningScript && (
-                        <p className="whitespace-pre-wrap rounded-[10px] bg-[var(--color-bg-surface)] p-3.5 text-[14px] leading-[22px] text-[var(--color-text-secondary)]">
-                          {section.listeningScript}
-                        </p>
+                      {section.listening && (
+                        <ListeningPlayer key={assignmentId} assignmentId={assignmentId}
+                          enabled={editable && !timeExpired && !submitting && attemptStatus === 'in_progress'}
+                          stopOnHidden={Boolean(assignment.monitorTab)} />
                       )}
                     </div>
                   )}

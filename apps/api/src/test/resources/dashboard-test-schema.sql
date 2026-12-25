@@ -53,6 +53,9 @@ CREATE TABLE exam_versions (
     exam_id BIGINT NOT NULL REFERENCES exams(id),
     version_no INTEGER NOT NULL,
     title TEXT NOT NULL,
+    listening_file_name VARCHAR(255),
+    listening_content_type VARCHAR(32),
+    listening_max_plays INTEGER,
     approved_by BIGINT REFERENCES users(id),
     approved_at TIMESTAMP(6) WITH TIME ZONE,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -81,7 +84,8 @@ CREATE TABLE attempts (
     started_at TIMESTAMP(6) WITH TIME ZONE,
     deadline_at TIMESTAMP(6) WITH TIME ZONE,
     submitted_at TIMESTAMP(6) WITH TIME ZONE,
-    remaining_seconds INTEGER
+    remaining_seconds INTEGER,
+    listening_plays_used INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE attempt_results (

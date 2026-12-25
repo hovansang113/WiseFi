@@ -141,6 +141,8 @@ public class WritingDraftService {
 
 	@Transactional
 	public WritingDraftResponse startOrResumeAttempt(long studentId, long assignmentId) {
+		// Concurrent starts need a stable row to lock before an attempt exists.
+		users.findByIdForUpdate(studentId);
 		AssignmentResolution resolution = validateStudentAndAssignment(studentId, assignmentId);
 		if (resolution.assignment() == null) {
 			WritingDraftEntity draft = writingDrafts.findByStudentIdAndAssignmentId(studentId, assignmentId).orElse(null);
@@ -558,7 +560,7 @@ public class WritingDraftService {
 						section.path("lastQuestion").asInt(0),
 						points,
 						section.hasNonNull("readingPassage") ? section.get("readingPassage").asString(null) : null,
-						section.hasNonNull("listeningScript") ? section.get("listeningScript").asString(null) : null));
+						section.hasNonNull("listeningScript")));
 			}
 			return items;
 		} catch (JacksonException ignored) {

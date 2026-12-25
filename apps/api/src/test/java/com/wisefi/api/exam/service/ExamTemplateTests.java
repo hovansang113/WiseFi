@@ -72,7 +72,16 @@ class ExamTemplateTests {
 
 	private static com.wisefi.api.exam.dto.ExamContent generate(Format format, Integer count) {
 		var client = mock(OpenRouterExamClient.class);
-		var plan = ExamTemplate.groups(format, count == null ? 41 : count);
+		when(client.generateTemplate(anyString())).thenReturn(templateOutput(format, count == null ? 41 : count));
+		try (var factory = Validation.buildDefaultValidatorFactory()) {
+			var service = new ExamGenerationService(client, new DocumentTextExtractor(), factory.getValidator(),
+					JsonMapper.builder().build());
+			return service.generate(request(format, count), null).content();
+		}
+	}
+
+	static TemplateOutput templateOutput(Format format, int count) {
+		var plan = ExamTemplate.groups(format, count);
 		boolean practice = format == Format.PRACTICE;
 		var groups = plan.stream().map(group -> new TemplateOutput.Group(group.code(),
 				group.stimulus() == ExamTemplate.Stimulus.NONE ? "" : "The library opens at seven.",
@@ -81,14 +90,9 @@ class ExamTemplateTests {
 				"open" + i, "verb", "/ˈəʊpən/", "mở", "The library opens at seven.")).toList();
 		var grammar = new ExamLayout.Grammar("Present simple", "Daily habits", "I read.",
 				"I do not read.", "Do I read?", "every day", "She reads every day.");
-		when(client.generateTemplate(anyString())).thenReturn(new TemplateOutput("Daily habits", "Answer all questions.",
+		return new TemplateOutput("Daily habits", "Answer all questions.",
 				practice ? List.of("Name routines", "Describe a habit") : List.of(), practice ? vocabulary : List.of(),
-				practice ? List.of(grammar) : List.of(), groups));
-		try (var factory = Validation.buildDefaultValidatorFactory()) {
-			var service = new ExamGenerationService(client, new DocumentTextExtractor(), factory.getValidator(),
-					JsonMapper.builder().build());
-			return service.generate(request(format, count), null).content();
-		}
+				practice ? List.of(grammar) : List.of(), groups);
 	}
 
 	private static TemplateOutput.Item item(QuestionType type, boolean practice) {

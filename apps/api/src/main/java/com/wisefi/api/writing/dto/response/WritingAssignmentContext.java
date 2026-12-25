@@ -55,7 +55,7 @@ public record WritingAssignmentContext(
 			int lastQuestion,
 			BigDecimal points,
 			String readingPassage,
-			String listeningScript
+			boolean listening
 	) {
 	}
 }

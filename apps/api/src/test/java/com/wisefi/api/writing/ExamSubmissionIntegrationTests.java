@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -76,6 +77,62 @@ class ExamSubmissionIntegrationTests {
 		byte[] key = new byte[32];
 		new SecureRandom().nextBytes(key);
 		properties.add("wisefi.jwt.secret", () -> Base64.getEncoder().encodeToString(key));
+	}
+
+	@Test
+	void listeningConsumesOnePlayEvenWithConcurrentRequestsAndDoesNotExposeTheScript() throws Exception {
+		var setup = seedExamAssignment("listening", 1800);
+		String assignmentPath = "/api/student/assignments/" + setup.assignmentId();
+		String authorization = "Bearer " + setup.studentToken();
+		transactions.executeWithoutResult(tx -> {
+			var versionId = entityManager.createNativeQuery("SELECT exam_version_id FROM assignments WHERE id = :id")
+					.setParameter("id", setup.assignmentId()).getSingleResult();
+			entityManager.createNativeQuery("""
+					UPDATE exam_versions SET exam_layout = :layout, listening_file_name = 'listening.wav',
+						listening_content_type = 'audio/wav', listening_audio = :audio, listening_max_plays = 1
+					WHERE id = :id
+					""")
+					.setParameter("id", versionId)
+					.setParameter("layout", """
+							{"sections":[{"code":"A1","part":"Listening","title":"Listen",
+							"firstQuestion":1,"lastQuestion":1,"listeningScript":"Private teacher transcript"}]}
+							""").setParameter("audio", new byte[] {1, 2, 3}).executeUpdate();
+		});
+
+		mvc.perform(get(assignmentPath + "/draft").header(HttpHeaders.AUTHORIZATION, authorization))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.assignment.sections[0].listening").value(true))
+				.andExpect(jsonPath("$.assignment.sections[0].listeningScript").doesNotExist());
+		mvc.perform(post(assignmentPath + "/listening/play").header(HttpHeaders.AUTHORIZATION, authorization))
+				.andExpect(status().isConflict());
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			Callable<MvcResult> start = () -> mvc.perform(post(assignmentPath + "/attempt/start")
+					.header(HttpHeaders.AUTHORIZATION, authorization))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.attemptStatus").value("in_progress"))
+					.andReturn();
+			for (var result : executor.invokeAll(List.of(start, start))) {
+				result.get();
+			}
+
+			Callable<MvcResult> play = () -> mvc.perform(post(assignmentPath + "/listening/play")
+					.header(HttpHeaders.AUTHORIZATION, authorization)).andReturn();
+			var responses = new ArrayList<Integer>();
+			for (var result : executor.invokeAll(List.of(play, play))) {
+				var response = result.get().getResponse();
+				responses.add(response.getStatus());
+				if (response.getStatus() == 200) {
+					assertEquals("0", response.getHeader("X-Listening-Plays-Remaining"));
+					assertEquals("no-store", response.getHeader(HttpHeaders.CACHE_CONTROL));
+					assertEquals(3, response.getContentAsByteArray().length);
+				}
+			}
+			assertEquals(List.of(200, 409), responses.stream().sorted().toList());
+		}
+		mvc.perform(get(assignmentPath + "/listening").header(HttpHeaders.AUTHORIZATION, authorization))
+				.andExpect(status().isOk())
+				.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+				.andExpect(jsonPath("$.remainingPlays").value(0));
 	}
 
 	@Test

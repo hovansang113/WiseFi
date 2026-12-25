@@ -44,6 +44,8 @@ public class SecurityConfig {
 						.requestMatchers("/api/auth/session/teacher").hasRole("TEACHER")
 						.requestMatchers("/api/auth/session/student").hasRole("STUDENT")
 						.requestMatchers("/api/teacher/**").hasRole("TEACHER")
+						.requestMatchers("/api/student/assignments/*/listening", "/api/student/assignments/*/listening/**")
+						.hasRole("STUDENT")
 						.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(token -> {
