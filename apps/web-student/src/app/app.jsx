@@ -173,7 +173,14 @@ function StudentClassDetailRoute({
   )
 }
 
-function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUnauthorized }) {
+function StudentAssignmentRoute({
+  dashboard,
+  loading,
+  loggingOut,
+  onLogout,
+  onUnauthorized,
+  onRefreshDashboard,
+}) {
   const { assignmentId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -266,11 +273,12 @@ function StudentAssignmentRoute({ dashboard, loading, loggingOut, onLogout, onUn
           onBackToClass={(classId) => navigate(`/classes/${classId}`)}
           onBackToDashboard={() => navigate('/dashboard')}
           onUnauthorized={onUnauthorized}
-          onSubmitted={() =>
+          onSubmitted={() => {
+            onRefreshDashboard?.()
             navigate(`/assignments/${assignmentId}/submitted`, {
               state: { assignment: matchedAssignment },
             })
-          }
+          }}
         />
       ) : (
         <SubmissionStatusPage
@@ -541,6 +549,7 @@ function StudentWorkspace() {
               loggingOut={loggingOut}
               onLogout={handleLogout}
               onUnauthorized={handleUnauthorized}
+              onRefreshDashboard={() => void loadDashboard({ silent: true })}
             />
           }
         />

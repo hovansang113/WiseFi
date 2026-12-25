@@ -85,7 +85,7 @@ public class StudentWritingDraftController {
 
 	private static HttpStatus mapStatus(DraftErrorCode errorCode) {
 		return switch (errorCode) {
-			case INVALID_ASSIGNMENT -> HttpStatus.BAD_REQUEST;
+			case INVALID_ASSIGNMENT, VALIDATION_FAILED -> HttpStatus.BAD_REQUEST;
 			case STUDENT_NOT_ACTIVE, ASSIGNMENT_FORBIDDEN -> HttpStatus.FORBIDDEN;
 			case SUBMISSION_FINALIZED, VERSION_CONFLICT -> HttpStatus.CONFLICT;
 		};

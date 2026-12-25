@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { ProctoringStatusNotice } from '../../proctoring/proctoring-status-notice.jsx'
@@ -7,7 +8,8 @@ import {
   SAVE_STATES,
   useWritingDraft,
 } from '../hooks/use-writing-draft.js'
-import { evaluateWordCount } from '../lib/word-count.js'
+import { validateExamSubmission } from '../lib/submission-validation.js'
+import { countWords, evaluateWordCount } from '../lib/word-count.js'
 
 function formatDeadline(iso) {
   if (!iso) return null
@@ -28,7 +30,7 @@ function resolveSaveStatusDisplay(saveState, savedAt) {
   switch (saveState) {
     case SAVE_STATES.SAVING:
       return {
-        text: 'Saving draft...',
+        text: 'Saving...',
         tone: 'blue',
       }
     case SAVE_STATES.SAVED: {
@@ -45,7 +47,7 @@ function resolveSaveStatusDisplay(saveState, savedAt) {
       }
     case SAVE_STATES.ERROR:
       return {
-        text: 'Unable to save draft',
+        text: 'Save failed',
         tone: 'red',
       }
     case SAVE_STATES.NOT_SAVED:
@@ -94,9 +96,15 @@ export function WritingEditorPage({
     saveState,
     savedAt,
     remainingSeconds,
+    attemptStatus,
+    submittedAt,
+    deadlineAt,
+    timeExpired,
     loading: loadingDraft,
     loadError,
     submitting,
+    submitError,
+    clearSubmitError,
     serverAssignment,
     editable,
     restoredFromLocal,
@@ -112,6 +120,9 @@ export function WritingEditorPage({
     onUnauthorized,
     onSubmitted,
   })
+
+  const [validationResult, setValidationResult] = useState(null)
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
 
   const assignment = serverAssignment
     ? { ...routeAssignment, ...serverAssignment }
@@ -205,9 +216,67 @@ export function WritingEditorPage({
   const findSectionStartingAt = (questionNumber) =>
     sections.find((sec) => sec.firstQuestion === questionNumber)
 
+  const issueByQuestionNumber = new Map(
+    (validationResult?.issues || []).map((issue) => [issue.questionNumber, issue]),
+  )
+
+  const scrollToQuestion = (questionNumber) => {
+    if (typeof document === 'undefined') return
+    const target =
+      document.getElementById(`exam-question-${questionNumber}`) ||
+      document.getElementById('standalone-writing-editor')
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }
+
+  const handleRequestSubmit = () => {
+    clearSubmitError?.()
+    const result = validateExamSubmission({
+      questions,
+      answers,
+      content,
+      minWords,
+      maxWords,
+    })
+    if (!result.valid) {
+      setValidationResult(result)
+      if (result.questionNumbers.length > 0) {
+        scrollToQuestion(result.questionNumbers[0])
+      }
+      return
+    }
+    setValidationResult(null)
+    setConfirmDialogOpen(true)
+  }
+
+  const handleConfirmManualSubmit = async () => {
+    const ok = await submitNow({ timedOut: false, contentSnapshot: content })
+    if (ok) {
+      setConfirmDialogOpen(false)
+    }
+  }
+
+  const handleAnswerChange = (questionId, value) => {
+    onChangeAnswer(questionId, value)
+    if (validationResult) {
+      setValidationResult(null)
+    }
+  }
+
+  const handleContentChange = (value) => {
+    onChangeContent(value)
+    if (validationResult) {
+      setValidationResult(null)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5">
-      <section className="flex flex-col justify-between gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-5 py-4 sm:flex-row sm:items-center">
+      <section
+        data-testid="exam-sticky-header"
+        className="sticky top-[57px] z-10 flex flex-col justify-between gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-5 py-4 shadow-xs sm:flex-row sm:items-center"
+      >
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             {assignment?.classroomCode && (
@@ -226,13 +295,18 @@ export function WritingEditorPage({
           {remainingLabel && (
             <WiseFiBadge
               tone={remainingSeconds <= 300 ? 'red' : 'blue'}
+              className="min-w-[116px] justify-center text-center tabular-nums"
               data-testid="exam-countdown-timer"
               aria-live="off"
             >
               Còn lại {remainingLabel}
             </WiseFiBadge>
           )}
-          <WiseFiBadge tone={saveStatus.tone} data-testid="draft-save-status">
+          <WiseFiBadge
+            tone={saveStatus.tone}
+            className="min-w-[196px] justify-center text-center tabular-nums"
+            data-testid="draft-save-status"
+          >
             {saveStatus.text}
           </WiseFiBadge>
           {assignment?.classroomId && (
@@ -240,11 +314,12 @@ export function WritingEditorPage({
               ← Về lớp {assignment.classroomCode || ''}
             </WiseFiButton>
           )}
-          {editable && hasTeacherQuestions && (
+          {editable && (
             <WiseFiButton
               variant="primary"
               disabled={submitting}
-              onClick={() => void submitNow({ timedOut: false })}
+              onClick={handleRequestSubmit}
+              data-testid="submit-exam-button"
             >
               {submitting ? 'Đang nộp...' : 'Nộp bài →'}
             </WiseFiButton>
@@ -254,12 +329,68 @@ export function WritingEditorPage({
 
       {isExamMode && tabMonitoring && <ProctoringStatusNotice monitoring={tabMonitoring} />}
 
-      {!editable && (
+      {!editable && !timeExpired && (
         <div
           role="status"
-          className="rounded-[12px] border border-[#fed7aa] bg-[var(--color-bg-warning-soft)] px-4 py-3 text-[13px] font-medium text-[var(--color-text-warning)]"
+          data-testid="readonly-submission-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#fed7aa] bg-[var(--color-bg-warning-soft)] px-4 py-3 text-[13px] font-medium text-[var(--color-text-warning)]"
         >
-          Bài tập này đã được nộp hoặc hết thời gian làm bài nên đang ở chế độ chỉ đọc.
+          <div className="space-y-0.5">
+            <p>Bài tập này đã được nộp hoặc hết thời gian làm bài nên đang ở chế độ chỉ đọc.</p>
+            {submittedAt && (
+              <p className="text-[12px] opacity-90">
+                Thời gian nộp chính thức: {formatDeadline(submittedAt)}
+                {attemptStatus === 'timed_out' && deadlineAt
+                  ? ` · Mốc hết giờ (Cutoff): ${formatDeadline(deadlineAt)}`
+                  : ''}
+              </p>
+            )}
+          </div>
+          <WiseFiButton
+            variant="outline"
+            onClick={() =>
+              assignment?.classroomId
+                ? onBackToClass(assignment.classroomId)
+                : onBackToDashboard()
+            }
+          >
+            Back to Assignments
+          </WiseFiButton>
+        </div>
+      )}
+
+      {submitError && (
+        <div
+          role="alert"
+          className="rounded-[12px] border border-[var(--color-text-danger)] bg-[#fef2f2] px-4 py-3 text-[13px] font-medium text-[var(--color-text-danger)]"
+        >
+          {submitError}
+        </div>
+      )}
+
+      {validationResult && !validationResult.valid && (
+        <div
+          role="alert"
+          data-testid="submission-validation-error"
+          className="space-y-2.5 rounded-[12px] border border-[var(--color-text-danger)] bg-[#fef2f2] px-4 py-3.5 text-[13px] text-[var(--color-text-danger)]"
+        >
+          <p className="font-semibold">
+            Không thể nộp bài: còn {validationResult.incompleteCount} câu hỏi chưa hoàn thành hoặc chưa đạt yêu cầu (Câu{' '}
+            {validationResult.questionNumbers.join(', ')}).
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-medium">Chuyển nhanh đến câu cần sửa:</span>
+            {validationResult.questionNumbers.map((qNum) => (
+              <button
+                key={qNum}
+                type="button"
+                onClick={() => scrollToQuestion(qNum)}
+                className="cursor-pointer rounded-[8px] border border-[var(--color-text-danger)] bg-white px-2.5 py-1 text-[12px] font-semibold text-[var(--color-text-danger)] hover:bg-[#fee2e2]"
+              >
+                Câu {qNum}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -316,18 +447,60 @@ export function WritingEditorPage({
                     </div>
                   )}
 
-                  <article className="space-y-3 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4 sm:p-5">
+                  <article
+                    id={`exam-question-${questionNumber}`}
+                    className={cn(
+                      'scroll-mt-[170px] space-y-3 rounded-[14px] border bg-[var(--color-bg-surface)] p-4 sm:p-5',
+                      issueByQuestionNumber.has(questionNumber)
+                        ? 'border-[var(--color-text-danger)] ring-1 ring-[var(--color-text-danger)]/30'
+                        : 'border-[var(--color-border-default)]',
+                    )}
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <WiseFiBadge tone="blue">Câu {questionNumber}</WiseFiBadge>
                         {question.topic && <WiseFiBadge tone="gray">{question.topic}</WiseFiBadge>}
+                        {!isChoice && (question.minWords != null || question.maxWords != null) && (
+                          <WiseFiBadge tone="gray">
+                            {resolveWordLimitLabel(question.minWords, question.maxWords)}
+                          </WiseFiBadge>
+                        )}
                       </div>
-                      {question.points != null && (
-                        <span className="text-[12px] font-semibold text-[var(--color-text-secondary)]">
-                          {question.points} điểm
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {!isChoice && (question.type === 'ESSAY' || question.minWords != null || question.maxWords != null) && (() => {
+                          const wc = countWords(currentAnswer)
+                          const ev = evaluateWordCount(wc, question.minWords, question.maxWords)
+                          const tone =
+                            ev.status === 'below_min' || ev.status === 'above_max'
+                              ? 'red'
+                              : ev.status === 'within_range'
+                                ? 'green'
+                                : 'gray'
+                          const counterLabel =
+                            question.maxWords != null
+                              ? ev.status === 'above_max'
+                                ? `${wc} / ${question.maxWords} words - Maximum ${question.maxWords} words allowed.`
+                                : `${wc} / ${question.maxWords} words`
+                              : `${wc} từ`
+                          return (
+                            <WiseFiBadge tone={tone} className="tabular-nums">
+                              {counterLabel}
+                            </WiseFiBadge>
+                          )
+                        })()}
+                        {question.points != null && (
+                          <span className="text-[12px] font-semibold text-[var(--color-text-secondary)]">
+                            {question.points} điểm
+                          </span>
+                        )}
+                      </div>
                     </div>
+
+                    {issueByQuestionNumber.has(questionNumber) && (
+                      <p className="text-[12px] font-semibold text-[var(--color-text-danger)]">
+                        {issueByQuestionNumber.get(questionNumber).message}
+                      </p>
+                    )}
 
                     <p className="whitespace-pre-wrap text-[15px] font-medium leading-[23px] text-[var(--color-text-primary)]">
                       {question.prompt}
@@ -360,7 +533,7 @@ export function WritingEditorPage({
                                 value={optionKey}
                                 checked={selected}
                                 disabled={!editable}
-                                onChange={() => onChangeAnswer(question.id, optionKey)}
+                                onChange={() => handleAnswerChange(question.id, optionKey)}
                                 className="mt-1 accent-[var(--color-action-teacher)]"
                               />
                               <span>
@@ -377,7 +550,7 @@ export function WritingEditorPage({
                       <textarea
                         aria-label={`Câu trả lời câu ${questionNumber}`}
                         value={currentAnswer}
-                        onChange={(event) => onChangeAnswer(question.id, event.target.value)}
+                        onChange={(event) => handleAnswerChange(question.id, event.target.value)}
                         readOnly={!editable}
                         placeholder="Nhập câu trả lời của bạn tại đây..."
                         rows={question.type === 'ESSAY' ? 8 : 2}
@@ -411,7 +584,7 @@ export function WritingEditorPage({
                 <WiseFiButton
                   variant="primary"
                   disabled={submitting}
-                  onClick={() => void submitNow({ timedOut: false })}
+                  onClick={handleRequestSubmit}
                 >
                   {submitting ? 'Đang nộp...' : 'Nộp bài →'}
                 </WiseFiButton>
@@ -470,9 +643,10 @@ export function WritingEditorPage({
             </div>
 
             <textarea
+              id="standalone-writing-editor"
               aria-label="Nội dung bài viết"
               value={content}
-              onChange={(event) => onChangeContent(event.target.value)}
+              onChange={(event) => handleContentChange(event.target.value)}
               readOnly={!editable}
               placeholder="Bắt đầu viết bài của bạn tại đây..."
               rows={14}
@@ -499,9 +673,90 @@ export function WritingEditorPage({
                 >
                   {saveState === SAVE_STATES.SAVING ? 'Đang lưu...' : 'Lưu nháp'}
                 </WiseFiButton>
+                {editable && (
+                  <WiseFiButton
+                    variant="primary"
+                    disabled={submitting}
+                    onClick={handleRequestSubmit}
+                  >
+                    {submitting ? 'Đang nộp...' : 'Nộp bài →'}
+                  </WiseFiButton>
+                )}
               </div>
             </div>
           </section>
+        </div>
+      )}
+
+      {confirmDialogOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1729]/45 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-submit-dialog-title"
+          data-testid="confirm-submit-dialog"
+        >
+          <div className="w-full max-w-[440px] space-y-4 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 shadow-xl">
+            <h2
+              id="confirm-submit-dialog-title"
+              className="text-[18px] font-bold text-[var(--color-text-primary)]"
+            >
+              Confirm Submission
+            </h2>
+            <p className="text-[14px] leading-[22px] text-[var(--color-text-secondary)]">
+              Are you sure you want to submit your exam? You will not be able to edit your answers after submission.
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <WiseFiButton
+                variant="outline"
+                disabled={submitting}
+                onClick={() => setConfirmDialogOpen(false)}
+              >
+                Cancel
+              </WiseFiButton>
+              <WiseFiButton
+                variant="primary"
+                disabled={submitting}
+                onClick={() => void handleConfirmManualSubmit()}
+              >
+                {submitting ? 'Đang nộp...' : 'Confirm Submission'}
+              </WiseFiButton>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {timeExpired && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1729]/55 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="time-expired-dialog-title"
+          data-testid="time-expired-dialog"
+        >
+          <div className="w-full max-w-[440px] space-y-4 rounded-[16px] border border-[#fde68a] bg-[var(--color-bg-surface)] p-6 shadow-xl">
+            <div className="flex items-center gap-2">
+              <WiseFiBadge tone="amber">Hết giờ làm bài</WiseFiBadge>
+            </div>
+            <h2
+              id="time-expired-dialog-title"
+              className="text-[18px] font-bold text-[var(--color-text-primary)]"
+            >
+              Hết thời gian làm bài
+            </h2>
+            <p className="text-[14px] leading-[22px] text-[var(--color-text-secondary)]">
+              Time is up! Your exam time has ended. Please confirm your submission.
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <WiseFiButton
+                variant="primary"
+                disabled={submitting}
+                onClick={() => void submitNow({ timedOut: true, contentSnapshot: content })}
+              >
+                {submitting ? 'Đang nộp...' : 'Confirm Submission'}
+              </WiseFiButton>
+            </div>
+          </div>
         </div>
       )}
     </div>

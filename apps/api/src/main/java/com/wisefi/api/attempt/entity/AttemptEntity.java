@@ -60,6 +60,7 @@ public class AttemptEntity {
 			String answers,
 			int saveRevision,
 			Instant startedAt,
+			Instant deadlineAt,
 			Integer remainingSeconds) {
 		this.assignmentId = assignmentId;
 		this.classroomId = classroomId;
@@ -68,6 +69,7 @@ public class AttemptEntity {
 		this.answers = answers;
 		this.saveRevision = saveRevision;
 		this.startedAt = startedAt;
+		this.deadlineAt = deadlineAt;
 		this.remainingSeconds = remainingSeconds;
 	}
 
@@ -76,6 +78,7 @@ public class AttemptEntity {
 			long classroomId,
 			long studentId,
 			Instant startedAt,
+			Instant deadlineAt,
 			Integer remainingSeconds) {
 		return new AttemptEntity(
 				assignmentId,
@@ -85,17 +88,45 @@ public class AttemptEntity {
 				"{}",
 				0,
 				startedAt,
+				deadlineAt,
 				remainingSeconds);
 	}
 
-	public void transitionToInProgress(Instant startedAt, Integer remainingSeconds) {
+	public static AttemptEntity start(
+			long assignmentId,
+			long classroomId,
+			long studentId,
+			Instant startedAt,
+			Integer remainingSeconds) {
+		return start(assignmentId, classroomId, studentId, startedAt, null, remainingSeconds);
+	}
+
+	public void transitionToInProgress(Instant startedAt, Instant deadlineAt, Integer remainingSeconds) {
 		if ("awaiting_permission".equals(this.status)) {
 			this.status = "in_progress";
 			this.startedAt = startedAt;
+			if (this.deadlineAt == null) {
+				this.deadlineAt = deadlineAt;
+			}
 			if (this.remainingSeconds == null) {
 				this.remainingSeconds = remainingSeconds;
 			}
 		}
+	}
+
+	public void transitionToInProgress(Instant startedAt, Integer remainingSeconds) {
+		transitionToInProgress(startedAt, null, remainingSeconds);
+	}
+
+	public boolean isFinalized() {
+		return "submitted".equals(this.status) || "timed_out".equals(this.status);
+	}
+
+	public boolean isExpired(Instant now) {
+		return "in_progress".equals(this.status)
+				&& this.deadlineAt != null
+				&& now != null
+				&& !now.isBefore(this.deadlineAt);
 	}
 
 	public void saveProgress(String answersJson, Integer remainingSeconds) {
@@ -109,6 +140,9 @@ public class AttemptEntity {
 	}
 
 	public void finalizeAttempt(String finalStatus, Instant submittedAt, Integer remainingSeconds) {
+		if (isFinalized()) {
+			return;
+		}
 		this.status = finalStatus;
 		this.submittedAt = submittedAt;
 		if (remainingSeconds != null) {

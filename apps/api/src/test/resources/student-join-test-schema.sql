@@ -78,9 +78,12 @@ CREATE TABLE attempts (
     classroom_id BIGINT NOT NULL REFERENCES classrooms(id),
     student_id BIGINT NOT NULL REFERENCES users(id),
     status VARCHAR(32) NOT NULL DEFAULT 'awaiting_permission',
+    answers CLOB NOT NULL DEFAULT '{}',
+    save_revision INTEGER NOT NULL DEFAULT 0,
     started_at TIMESTAMP(6) WITH TIME ZONE,
     deadline_at TIMESTAMP(6) WITH TIME ZONE,
-    submitted_at TIMESTAMP(6) WITH TIME ZONE
+    submitted_at TIMESTAMP(6) WITH TIME ZONE,
+    remaining_seconds INTEGER
 );
 
 CREATE TABLE attempt_results (

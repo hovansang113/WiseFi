@@ -1,0 +1,399 @@
+package com.wisefi.api.writing;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import com.jayway.jsonpath.JsonPath;
+import com.wisefi.api.attempt.entity.AttemptEntity;
+import com.wisefi.api.attempt.repository.AttemptRepository;
+import com.wisefi.api.attempt.service.AttemptFinalizationService;
+import com.wisefi.api.auth.dto.request.RegisterRequest;
+import com.wisefi.api.auth.service.RegistrationService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+		"spring.flyway.enabled=false",
+		"spring.datasource.url=jdbc:h2:mem:wisefi-exam-submit-test",
+		"spring.datasource.username=sa",
+		"spring.datasource.password=",
+		"spring.sql.init.mode=always",
+		"spring.sql.init.schema-locations=classpath:writing-draft-test-schema.sql",
+		"wisefi.classroom.join-code-encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"wisefi.attempt-expiration-poll-ms=3600000"
+})
+@AutoConfigureMockMvc
+class ExamSubmissionIntegrationTests {
+	private static final String PASSWORD = "sample test passphrase";
+
+	@Autowired
+	private RegistrationService registration;
+
+	@Autowired
+	private AttemptRepository attempts;
+
+	@Autowired
+	private AttemptFinalizationService finalizationService;
+
+	@Autowired
+	private MockMvc mvc;
+
+	@PersistenceContext
+	private EntityManager entityManager;
+
+	@Autowired
+	private TransactionTemplate transactions;
+
+	@DynamicPropertySource
+	static void jwtSecret(DynamicPropertyRegistry properties) {
+		byte[] key = new byte[32];
+		new SecureRandom().nextBytes(key);
+		properties.add("wisefi.jwt.secret", () -> Base64.getEncoder().encodeToString(key));
+	}
+
+	@Test
+	void validatesMultipleChoiceAndEssayWordLimitsAndPreventsDuplicateSubmissions() throws Exception {
+		var setup = seedExamAssignment("submit1", 1800);
+		String studentToken = setup.studentToken();
+		long assignmentId = setup.assignmentId();
+
+		// Start attempt
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/start")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.attemptStatus").value("in_progress"))
+				.andExpect(jsonPath("$.deadlineAt").isNotEmpty());
+
+		// 1. Unanswered MC & Essay -> blocked (400 VALIDATION_FAILED)
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/submit")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"answers\":{},\"timedOut\":false,\"remainingSeconds\":1700}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));
+
+		// 2. MC answered, Essay too short (3 words < minWords 5) -> blocked
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/submit")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"answers\":{\"q1\":\"A\",\"q2\":\"Too short here\"},\"timedOut\":false,\"remainingSeconds\":1690}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));
+
+		// 3. Valid MC + Essay (6 words within 5..12) -> concurrent submissions create only 1 official submission
+		String validPayload = "{\"answers\":{\"q1\":\"B\",\"q2\":\"I like reading books on weekends.\"},\"timedOut\":false,\"remainingSeconds\":1600}";
+		var executor = Executors.newFixedThreadPool(2);
+		try {
+			Callable<MvcResult> submitCall = () -> mvc.perform(
+							post("/api/student/assignments/" + assignmentId + "/attempt/submit")
+									.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+									.contentType(MediaType.APPLICATION_JSON)
+									.content(validPayload))
+					.andReturn();
+
+			List<Future<MvcResult>> futures = executor.invokeAll(List.of(submitCall, submitCall));
+			List<Integer> statuses = new ArrayList<>();
+			for (Future<MvcResult> f : futures) {
+				statuses.add(f.get().getResponse().getStatus());
+			}
+			assertTrue(statuses.contains(200), "One concurrent submit should succeed: " + statuses);
+			assertTrue(statuses.contains(409), "Duplicate concurrent submit should be rejected: " + statuses);
+		} finally {
+			executor.shutdown();
+		}
+
+		// Verify exactly 1 finalized attempt and read-only re-access
+		AttemptEntity saved = attempts.findByAssignmentIdAndStudentId(assignmentId, setup.studentId()).orElseThrow();
+		assertEquals("submitted", saved.getStatus());
+		assertNotNull(saved.getSubmittedAt());
+
+		mvc.perform(get("/api/student/assignments/" + assignmentId + "/draft")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.attemptStatus").value("submitted"))
+				.andExpect(jsonPath("$.submittedAt").isNotEmpty())
+				.andExpect(jsonPath("$.answers.q1").value("B"))
+				.andExpect(jsonPath("$.answers.q2").value("I like reading books on weekends."))
+				.andExpect(jsonPath("$.assignment.editable").value(false));
+
+		// Further edits rejected
+		mvc.perform(put("/api/student/assignments/" + assignmentId + "/draft")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"content\":\"edited\",\"expectedVersion\":0}"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.errorCode").value("SUBMISSION_FINALIZED"));
+	}
+
+	@Test
+	void expiredExamAutoFinalizesLatestDraftWithDeadlineAsCutoffTimestamp() throws Exception {
+		var setup = seedExamAssignment("timeout1", 1800);
+		String studentToken = setup.studentToken();
+		long assignmentId = setup.assignmentId();
+
+		// Save partial draft (only q1 answered, q2 unanswered)
+		mvc.perform(put("/api/student/assignments/" + assignmentId + "/draft")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"content\":\"\",\"expectedVersion\":0,\"answers\":{\"q1\":\"A\"},\"remainingSeconds\":10}"))
+				.andExpect(status().isOk());
+
+		// Simulate deadline having passed in the database
+		Instant pastDeadline = Instant.parse("2026-12-20T10:00:00Z");
+		transactions.executeWithoutResult(tx -> entityManager.createNativeQuery(
+						"UPDATE attempts SET started_at = :started, deadline_at = :deadline WHERE assignment_id = :aid AND student_id = :sid")
+				.setParameter("started", pastDeadline.minusSeconds(1800))
+				.setParameter("deadline", pastDeadline)
+				.setParameter("aid", assignmentId)
+				.setParameter("sid", setup.studentId())
+				.executeUpdate());
+
+		// Scheduler fallback automatically finalizes even without user confirmation
+		finalizationService.finalizeAllExpiredAttempts();
+
+		AttemptEntity finalized = attempts.findByAssignmentIdAndStudentId(assignmentId, setup.studentId()).orElseThrow();
+		assertEquals("timed_out", finalized.getStatus());
+		assertEquals(pastDeadline, finalized.getSubmittedAt());
+		assertEquals(0, finalized.getRemainingSeconds());
+
+		// Confirming after auto-finalization succeeds idempotently and preserves cutoff timestamp
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/submit")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"answers\":{\"q1\":\"A\"},\"timedOut\":true,\"remainingSeconds\":0}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.attemptStatus").value("timed_out"))
+				.andExpect(jsonPath("$.submittedAt").value(pastDeadline.toString()))
+				.andExpect(jsonPath("$.assignment.editable").value(false));
+	}
+
+	@Test
+	void savingAnswersUpdatesSavedAtTimestampAndReopenCalculatesRemainingFromDeadline() throws Exception {
+		var setup = seedExamAssignment("autosave1", 3000);
+		String studentToken = setup.studentToken();
+		long assignmentId = setup.assignmentId();
+
+		// 1. First save (MC answer with empty content)
+		String firstSave = mvc.perform(put("/api/student/assignments/" + assignmentId + "/draft")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"content\":\"\",\"expectedVersion\":0,\"answers\":{\"q1\":\"A\"},\"remainingSeconds\":2990}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.savedAt").isNotEmpty())
+				.andReturn().getResponse().getContentAsString();
+		String firstSavedAt = JsonPath.read(firstSave, "$.savedAt");
+		Number version1 = JsonPath.read(firstSave, "$.version");
+
+		Thread.sleep(25);
+
+		// 2. Second save (only answers changed, content still empty) -> savedAt must advance!
+		String secondSave = mvc.perform(put("/api/student/assignments/" + assignmentId + "/draft")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"content\":\"\",\"expectedVersion\":" + version1.longValue()
+								+ ",\"answers\":{\"q1\":\"B\"},\"remainingSeconds\":2980}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.savedAt").isNotEmpty())
+				.andReturn().getResponse().getContentAsString();
+		String secondSavedAt = JsonPath.read(secondSave, "$.savedAt");
+		assertTrue(Instant.parse(secondSavedAt).isAfter(Instant.parse(firstSavedAt)),
+				"savedAt should advance when answers are updated even if content is empty");
+
+		// 3. Simulate 1200 seconds elapsed since start by shifting started_at and deadline_at back
+		Instant now = Instant.now();
+		transactions.executeWithoutResult(tx -> entityManager.createNativeQuery(
+						"UPDATE attempts SET started_at = :started, deadline_at = :deadline WHERE assignment_id = :aid AND student_id = :sid")
+				.setParameter("started", now.minusSeconds(1200))
+				.setParameter("deadline", now.plusSeconds(1800))
+				.setParameter("aid", assignmentId)
+				.setParameter("sid", setup.studentId())
+				.executeUpdate());
+
+		// 4. Reopening draft returns latest savedAt and remainingSeconds calculated from deadline (~1800s, not 3000s)
+		String reopened = mvc.perform(get("/api/student/assignments/" + assignmentId + "/draft")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.savedAt").isNotEmpty())
+				.andExpect(jsonPath("$.answers.q1").value("B"))
+				.andReturn().getResponse().getContentAsString();
+		String reopenedSavedAt = JsonPath.read(reopened, "$.savedAt");
+		assertEquals(
+				Instant.parse(secondSavedAt).truncatedTo(java.time.temporal.ChronoUnit.MILLIS),
+				Instant.parse(reopenedSavedAt).truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+		int remaining = ((Number) JsonPath.read(reopened, "$.remainingSeconds")).intValue();
+		assertTrue(remaining >= 1790 && remaining <= 1805,
+				"Remaining seconds should be derived from deadlineAt (~1800s), got: " + remaining);
+	}
+
+	@Test
+	void writeAbout50WordsEssayAllowsUpTo50WordsWithoutMinimumAndBlocksOver50() throws Exception {
+		var teacher = registration.register(new RegisterRequest("GV Max50", "teacher.max50@wisefi.vn", PASSWORD));
+		var student = registration.register(new RegisterRequest("HS Max50", "student.max50@wisefi.vn", PASSWORD));
+		transactions.executeWithoutResult(tx -> entityManager
+				.createQuery("update UserEntity u set u.role = 'teacher' where u.id = :id")
+				.setParameter("id", teacher.id())
+				.executeUpdate());
+
+		String teacherToken = login(teacher.email());
+		String studentToken = login(student.email());
+
+		String classJson = mvc.perform(post("/api/classes")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"name\":\"ENG-10A · Max50\",\"subjectLevel\":\"English 10\",\"academicYear\":\"2026-2027\",\"term\":\"HK1\",\"submissionRule\":\"flexible\",\"defaultRubric\":\"general\"}"))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		Number classroomId = JsonPath.read(classJson, "$.id");
+		String joinCode = JsonPath.read(classJson, "$.joinCode");
+
+		mvc.perform(post("/api/student/classes/join")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"code\":\"" + joinCode + "\"}"))
+				.andExpect(status().isCreated());
+
+		Long assignmentId = transactions.execute(tx -> {
+			entityManager.createNativeQuery("INSERT INTO exams (owner_teacher_id) VALUES (:teacherId)")
+					.setParameter("teacherId", teacher.id())
+					.executeUpdate();
+			Number examId = (Number) entityManager.createNativeQuery("SELECT MAX(id) FROM exams").getSingleResult();
+			entityManager.createNativeQuery(
+							"INSERT INTO exam_versions (exam_id, version_no, title, instructions, questions, approved_by, approved_at) " +
+									"VALUES (:examId, 1, 'Tourism Essay', 'Answer the essay.', " +
+									"'[{\"id\":\"q41\",\"type\":\"ESSAY\",\"prompt\":\"Write about 50 words.\",\"topic\":\"essay\",\"points\":1.5,\"options\":{}}]', " +
+									":teacherId, CURRENT_TIMESTAMP)")
+					.setParameter("examId", examId.longValue())
+					.setParameter("teacherId", teacher.id())
+					.executeUpdate();
+			Number versionId = (Number) entityManager.createNativeQuery("SELECT MAX(id) FROM exam_versions").getSingleResult();
+			entityManager.createNativeQuery(
+							"INSERT INTO assignments (classroom_id, exam_version_id, assigned_by, mode, duration_seconds) " +
+									"VALUES (:classId, :versionId, :teacherId, 'exam', 3000)")
+					.setParameter("classId", classroomId.longValue())
+					.setParameter("versionId", versionId.longValue())
+					.setParameter("teacherId", teacher.id())
+					.executeUpdate();
+			return ((Number) entityManager.createNativeQuery("SELECT MAX(id) FROM assignments").getSingleResult()).longValue();
+		});
+
+		// Draft context exposes minWords = null, maxWords = 50
+		mvc.perform(get("/api/student/assignments/" + assignmentId + "/draft")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.assignment.questions[0].minWords").isEmpty())
+				.andExpect(jsonPath("$.assignment.questions[0].maxWords").value(50));
+
+		// 51 words -> blocked
+		String fiftyOneWords = "word ".repeat(51).trim();
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/submit")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"answers\":{\"q41\":\"" + fiftyOneWords + "\"},\"timedOut\":false,\"remainingSeconds\":2900}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));
+
+		// 39 words -> allowed and submitted
+		String thirtyNineWords = "word ".repeat(39).trim();
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/submit")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"answers\":{\"q41\":\"" + thirtyNineWords + "\"},\"timedOut\":false,\"remainingSeconds\":2890}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.attemptStatus").value("submitted"));
+	}
+
+	private SeededSetup seedExamAssignment(String tag, int durationSeconds) throws Exception {
+		var teacher = registration.register(new RegisterRequest("GV " + tag, "teacher." + tag + "@wisefi.vn", PASSWORD));
+		var student = registration.register(new RegisterRequest("HS " + tag, "student." + tag + "@wisefi.vn", PASSWORD));
+
+		transactions.executeWithoutResult(tx -> entityManager
+				.createQuery("update UserEntity u set u.role = 'teacher' where u.id = :id")
+				.setParameter("id", teacher.id())
+				.executeUpdate());
+
+		String teacherToken = login(teacher.email());
+		String studentToken = login(student.email());
+
+		String classJson = mvc.perform(post("/api/classes")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"name\":\"ENG-10A · Exam Class\",\"subjectLevel\":\"English 10\",\"academicYear\":\"2026-2027\",\"term\":\"HK1\",\"submissionRule\":\"flexible\",\"defaultRubric\":\"general\"}"))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		Number classroomId = JsonPath.read(classJson, "$.id");
+		String joinCode = JsonPath.read(classJson, "$.joinCode");
+
+		mvc.perform(post("/api/student/classes/join")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"code\":\"" + joinCode + "\"}"))
+				.andExpect(status().isCreated());
+
+		Long assignmentId = transactions.execute(tx -> {
+			entityManager.createNativeQuery("INSERT INTO exams (owner_teacher_id) VALUES (:teacherId)")
+					.setParameter("teacherId", teacher.id())
+					.executeUpdate();
+			Number examId = (Number) entityManager.createNativeQuery("SELECT MAX(id) FROM exams").getSingleResult();
+			entityManager.createNativeQuery(
+							"INSERT INTO exam_versions (exam_id, version_no, title, instructions, questions, approved_by, approved_at) " +
+									"VALUES (:examId, 1, 'Midterm Exam', 'Complete all questions.', " +
+									"'[{\"id\":\"q1\",\"type\":\"MULTIPLE_CHOICE\",\"prompt\":\"Choose best\",\"topic\":\"Grammar\",\"points\":1,\"options\":{\"A\":\"Opt A\",\"B\":\"Opt B\"}}," +
+									"{\"id\":\"q2\",\"type\":\"ESSAY\",\"prompt\":\"Write 5-12 words about hobbies\",\"topic\":\"Writing\",\"points\":2,\"options\":{},\"minWords\":5,\"maxWords\":12}]', " +
+									":teacherId, CURRENT_TIMESTAMP)")
+					.setParameter("examId", examId.longValue())
+					.setParameter("teacherId", teacher.id())
+					.executeUpdate();
+			Number versionId = (Number) entityManager.createNativeQuery("SELECT MAX(id) FROM exam_versions").getSingleResult();
+			entityManager.createNativeQuery(
+							"INSERT INTO assignments (classroom_id, exam_version_id, assigned_by, mode, duration_seconds) " +
+									"VALUES (:classId, :versionId, :teacherId, 'exam', :duration)")
+					.setParameter("classId", classroomId.longValue())
+					.setParameter("versionId", versionId.longValue())
+					.setParameter("teacherId", teacher.id())
+					.setParameter("duration", durationSeconds)
+					.executeUpdate();
+			return ((Number) entityManager.createNativeQuery("SELECT MAX(id) FROM assignments").getSingleResult()).longValue();
+		});
+
+		return new SeededSetup(student.id(), studentToken, assignmentId);
+	}
+
+	private String login(String email) throws Exception {
+		String response = mvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}"))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		return JsonPath.read(response, "$.accessToken");
+	}
+
+	private record SeededSetup(long studentId, String studentToken, long assignmentId) {
+	}
+}

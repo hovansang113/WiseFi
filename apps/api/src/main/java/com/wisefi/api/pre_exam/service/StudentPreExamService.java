@@ -23,8 +23,12 @@ public class StudentPreExamService {
 			"(\\d{2,4})\\s*(?:-|–|—|to|đến)\\s*(\\d{2,4})\\s*(?:words?|từ)\\b",
 			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
 	);
+	private static final Pattern MIN_WORD_PATTERN = Pattern.compile(
+			"(?:at\\s+least|minimum|tối\\s+thiểu)\\s+(\\d{2,4})\\s*(?:words?|từ)\\b",
+			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+	);
 	private static final Pattern SINGLE_WORD_TARGET_PATTERN = Pattern.compile(
-			"(?:about|around|approximately|at\\s+least|minimum|khoảng|tối\\s+thiểu|~)?\\s*(\\d{2,4})\\s*(?:words?|từ)\\b",
+			"(?:about|around|approximately|at\\s+least|minimum|maximum|at\\s+most|up\\s+to|khoảng|tối\\s+thiểu|tối\\s+đa|~)?\\s*(\\d{2,4})\\s*(?:words?|từ)\\b",
 			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
 	);
 
@@ -93,7 +97,7 @@ public class StudentPreExamService {
 						String type = question.path("type").asString("");
 						if ("ESSAY".equalsIgnoreCase(type)) {
 							String prompt = question.path("prompt").asString("");
-							WordRange fromPrompt = parseWordRangeFromPrompt(prompt);
+							WordRange fromPrompt = parseEssayWordLimitsFromPrompt(prompt);
 							if (fromPrompt != null) {
 								return fromPrompt;
 							}
@@ -126,7 +130,30 @@ public class StudentPreExamService {
 		return new WordRange(null, null);
 	}
 
-	private static WordRange parseWordRangeFromPrompt(String prompt) {
+	public static WordRange parseEssayWordLimitsFromPrompt(String prompt) {
+		if (prompt == null || prompt.isBlank()) {
+			return null;
+		}
+		Matcher rangeMatcher = WORD_RANGE_PATTERN.matcher(prompt);
+		if (rangeMatcher.find()) {
+			int first = Integer.parseInt(rangeMatcher.group(1));
+			int second = Integer.parseInt(rangeMatcher.group(2));
+			return new WordRange(Math.min(first, second), Math.max(first, second));
+		}
+		Matcher minMatcher = MIN_WORD_PATTERN.matcher(prompt);
+		if (minMatcher.find()) {
+			int min = Integer.parseInt(minMatcher.group(1));
+			return new WordRange(min, null);
+		}
+		Matcher singleMatcher = SINGLE_WORD_TARGET_PATTERN.matcher(prompt);
+		if (singleMatcher.find()) {
+			int max = Integer.parseInt(singleMatcher.group(1));
+			return new WordRange(null, max);
+		}
+		return null;
+	}
+
+	public static WordRange parseWordRangeFromPrompt(String prompt) {
 		if (prompt == null || prompt.isBlank()) {
 			return null;
 		}

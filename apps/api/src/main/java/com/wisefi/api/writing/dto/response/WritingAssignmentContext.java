@@ -31,8 +31,20 @@ public record WritingAssignmentContext(
 			String topic,
 			BigDecimal points,
 			Map<String, String> options,
-			String hint
+			String hint,
+			Integer minWords,
+			Integer maxWords
 	) {
+		public ExamQuestionItem(
+				String id,
+				String type,
+				String prompt,
+				String topic,
+				BigDecimal points,
+				Map<String, String> options,
+				String hint) {
+			this(id, type, prompt, topic, points, options, hint, null, null);
+		}
 	}
 
 	public record ExamSectionItem(
