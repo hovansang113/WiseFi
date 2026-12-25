@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
+import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
 import { AuthProvider, LoginPage, SessionExpiredModal, useAuth } from '@wisefi/auth'
 import { dashboardApi } from '../features/dashboard/api/dashboard-api.js'
 import { CreateClassModal } from '../features/dashboard/components/create-class-modal.jsx'
@@ -11,6 +11,8 @@ import { ProfilePage } from '../features/profile/pages/profile-page.jsx'
 import { portal } from '../features/auth/portal.js'
 import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
 import { TeacherExamPage } from '../features/exams/pages/teacher-exam-page.jsx'
+
+const AppRouter = import.meta.env.MODE === 'pages' ? HashRouter : BrowserRouter
 
 function TeacherDashboardRoute({
   dashboard,
@@ -482,13 +484,13 @@ function TeacherWorkspace() {
 
 export function App() {
   return (
-    <BrowserRouter>
+    <AppRouter>
       <AuthProvider role={portal.role}>
         <Routes>
           <Route path="/login" element={<LoginPage portal={portal} />} />
           <Route path="/*" element={<TeacherWorkspace />} />
         </Routes>
       </AuthProvider>
-    </BrowserRouter>
+    </AppRouter>
   )
 }

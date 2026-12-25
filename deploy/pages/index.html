@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WiseFi</title>
+    <style>
+      body {
+        display: grid;
+        min-height: 100vh;
+        margin: 0;
+        place-items: center;
+        background: #f4f7fb;
+        color: #13213a;
+        font-family: system-ui, sans-serif;
+      }
+
+      main {
+        width: min(100% - 2rem, 30rem);
+      }
+
+      h1 {
+        margin: 0 0 1rem;
+        font-size: 2rem;
+      }
+
+      nav {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+        gap: 0.75rem;
+      }
+
+      a {
+        padding: 1rem;
+        border: 1px solid #cbd8ea;
+        border-radius: 0.75rem;
+        background: #fff;
+        color: #1749b6;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+
+      a:hover, a:focus-visible {
+        border-color: #1749b6;
+        background: #eaf1ff;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>WiseFi</h1>
+      <nav aria-label="Cổng WiseFi">
+        <a href="./teacher/">Cổng Giáo viên</a>
+        <a href="./student/">Cổng Học sinh</a>
+      </nav>
+    </main>
+  </body>
+</html>
