@@ -67,6 +67,10 @@ export function useWritingDraft({
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
+  const [timeExpired, setTimeExpired] = useState(false)
+  const [submittedAt, setSubmittedAt] = useState(null)
+  const [deadlineAt, setDeadlineAt] = useState(null)
   const [serverAssignment, setServerAssignment] = useState(null)
   const [editable, setEditable] = useState(true)
   const [restoredFromLocal, setRestoredFromLocal] = useState(false)
@@ -77,6 +81,8 @@ export function useWritingDraft({
   const lastSavedAnswersJsonRef = useRef('{}')
   const versionRef = useRef(0)
   const remainingSecondsRef = useRef(null)
+  const targetEndTimeMsRef = useRef(null)
+  const debounceSaveTimerRef = useRef(null)
   const modeRef = useRef('practice')
   const inFlightRef = useRef(false)
   const submittingRef = useRef(false)
@@ -129,6 +135,10 @@ export function useWritingDraft({
       editableRef.current = nextEditable
       modeRef.current = nextMode
       remainingSecondsRef.current = nextRemaining
+      targetEndTimeMsRef.current =
+        nextEditable && nextMode === 'exam' && nextRemaining != null
+          ? Date.now() + nextRemaining * 1000
+          : null
       pausedRef.current = typeof document !== 'undefined' && document.hidden === true
 
       setContent(reconciled.content)
@@ -137,6 +147,10 @@ export function useWritingDraft({
       setSavedAt(reconciled.savedAt)
       setRemainingSeconds(nextRemaining)
       setAttemptStatus(serverDraft?.attemptStatus || null)
+      setSubmittedAt(serverDraft?.submittedAt || null)
+      setDeadlineAt(serverDraft?.deadlineAt || null)
+      setTimeExpired(false)
+      setSubmitError(null)
       setServerAssignment(serverDraft?.assignment || null)
       setEditable(nextEditable)
       setRestoredFromLocal(reconciled.restoredFromLocal)
@@ -246,24 +260,40 @@ export function useWritingDraft({
     }
   }, [api, assignmentId, hasUnsavedChangesNow, onUnauthorized, studentId])
 
+  const clearSubmitError = useCallback(() => {
+    setSubmitError(null)
+  }, [])
+
   const submitNow = useCallback(
-    async ({ timedOut = false } = {}) => {
-      if (!assignmentId || submittingRef.current || !editableRef.current) {
+    async ({ timedOut = false, contentSnapshot } = {}) => {
+      if (!assignmentId || submittingRef.current) {
         return false
+      }
+      if (!editableRef.current && !timedOut) {
+        return false
+      }
+      if (debounceSaveTimerRef.current) {
+        clearTimeout(debounceSaveTimerRef.current)
+        debounceSaveTimerRef.current = null
       }
       submittingRef.current = true
       setSubmitting(true)
+      setSubmitError(null)
       try {
         const finalRemaining = timedOut ? 0 : remainingSecondsRef.current
         const response = await api.submitAttempt(assignmentId, {
           answers: latestAnswersRef.current,
+          content: contentSnapshot ?? latestContentRef.current,
           timedOut,
           remainingSeconds: finalRemaining,
         })
         if (!mountedRef.current) return true
         editableRef.current = false
         setEditable(false)
+        setTimeExpired(false)
         setAttemptStatus(response?.attemptStatus || (timedOut ? 'timed_out' : 'submitted'))
+        setSubmittedAt(response?.submittedAt || null)
+        setDeadlineAt(response?.deadlineAt || null)
         if (typeof response?.remainingSeconds === 'number') {
           remainingSecondsRef.current = response.remainingSeconds
           setRemainingSeconds(response.remainingSeconds)
@@ -277,7 +307,11 @@ export function useWritingDraft({
           await onUnauthorized?.()
           return false
         }
-        setSaveState(SAVE_STATES.ERROR)
+        if (error?.status === 409 && error?.errorCode === 'SUBMISSION_FINALIZED') {
+          editableRef.current = false
+          setEditable(false)
+        }
+        setSubmitError(error?.detail || 'Không thể nộp bài. Vui lòng thử lại.')
         return false
       } finally {
         submittingRef.current = false
@@ -307,14 +341,34 @@ export function useWritingDraft({
     [assignmentId, studentId],
   )
 
+  const scheduleDebouncedSave = useCallback(() => {
+    if (debounceSaveTimerRef.current) {
+      clearTimeout(debounceSaveTimerRef.current)
+    }
+    debounceSaveTimerRef.current = setTimeout(() => {
+      if (editableRef.current && hasUnsavedChangesNow()) {
+        void saveNow()
+      }
+    }, 2000)
+  }, [hasUnsavedChangesNow, saveNow])
+
+  useEffect(() => {
+    return () => {
+      if (debounceSaveTimerRef.current) {
+        clearTimeout(debounceSaveTimerRef.current)
+      }
+    }
+  }, [])
+
   const onChangeContent = useCallback(
     (nextContent) => {
       if (!editableRef.current) return
       latestContentRef.current = nextContent
       setContent(nextContent)
       persistLocalSnapshot(nextContent, latestAnswersRef.current)
+      scheduleDebouncedSave()
     },
-    [persistLocalSnapshot],
+    [persistLocalSnapshot, scheduleDebouncedSave],
   )
 
   const onChangeAnswer = useCallback(
@@ -324,8 +378,9 @@ export function useWritingDraft({
       latestAnswersRef.current = nextAnswers
       setAnswers(nextAnswers)
       persistLocalSnapshot(latestContentRef.current, nextAnswers)
+      scheduleDebouncedSave()
     },
-    [persistLocalSnapshot],
+    [persistLocalSnapshot, scheduleDebouncedSave],
   )
 
   // 30-second background auto-save when content or answers changed
@@ -343,7 +398,7 @@ export function useWritingDraft({
     return () => clearInterval(intervalId)
   }, [autosaveIntervalMs, editable, hasUnsavedChangesNow, loadError, loading, saveNow])
 
-  // Real-time countdown timer for exam mode (pauses when tab hidden / page exited)
+  // Real-time countdown timer for exam mode anchored to wall-clock deadline
   useEffect(() => {
     if (
       loading ||
@@ -355,20 +410,28 @@ export function useWritingDraft({
       return undefined
     }
 
+    if (targetEndTimeMsRef.current == null) {
+      targetEndTimeMsRef.current = Date.now() + remainingSecondsRef.current * 1000
+    }
+
     const tickId = setInterval(() => {
-      if (pausedRef.current || !editableRef.current || remainingSecondsRef.current == null) {
+      if (!editableRef.current || targetEndTimeMsRef.current == null) {
         return
       }
-      const next = Math.max(0, remainingSecondsRef.current - 1)
-      remainingSecondsRef.current = next
-      setRemainingSeconds(next)
+      const next = Math.max(0, Math.round((targetEndTimeMsRef.current - Date.now()) / 1000))
+      if (next !== remainingSecondsRef.current) {
+        remainingSecondsRef.current = next
+        setRemainingSeconds(next)
+      }
       if (next === 0) {
-        void submitNow({ timedOut: true })
+        editableRef.current = false
+        setEditable(false)
+        setTimeExpired(true)
       }
     }, 1000)
 
     return () => clearInterval(tickId)
-  }, [editable, loadError, loading, submitNow])
+  }, [editable, loadError, loading])
 
   // Pause & checkpoint remainingSeconds + answers when leaving, hiding tab, or unmounting
   useEffect(() => {
@@ -453,9 +516,14 @@ export function useWritingDraft({
     version,
     remainingSeconds,
     attemptStatus,
+    submittedAt,
+    deadlineAt,
+    timeExpired,
     loading,
     loadError,
     submitting,
+    submitError,
+    clearSubmitError,
     serverAssignment,
     editable,
     restoredFromLocal,

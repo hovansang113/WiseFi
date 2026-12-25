@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
+import { writingDraftApi } from '../../writing/api/writing-draft-api.js'
 import { submissionApi } from '../api/submission-api.js'
 import {
   SUBMISSION_HEADLINES,
@@ -35,6 +36,7 @@ export function SubmissionStatusPage({
   onUnauthorized,
 }) {
   const [serverData, setServerData] = useState(null)
+  const [submittedDraft, setSubmittedDraft] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [fetchError, setFetchError] = useState(null)
@@ -80,6 +82,24 @@ export function SubmissionStatusPage({
   useEffect(() => {
     loadStatus()
   }, [loadStatus])
+
+  useEffect(() => {
+    if (!assignmentId) return
+    let active = true
+    writingDraftApi
+      .getDraft(assignmentId)
+      .then((data) => {
+        if (active) {
+          setSubmittedDraft(data)
+        }
+      })
+      .catch(() => {
+        // Ignore if draft endpoint is unavailable for this fixture
+      })
+    return () => {
+      active = false
+    }
+  }, [assignmentId])
 
   const vm = useMemo(
     () => buildSubmissionViewModel(serverData, initialAssignment, routeHints),
@@ -246,15 +266,35 @@ export function SubmissionStatusPage({
           </p>
         </div>
       ) : (
-        /* AC1: Manual submission confirmation */
+        /* AC1: Manual submission confirmation / Success Screen */
         <div
           role="status"
-          className="space-y-2 rounded-[14px] border border-[var(--color-border-teacher)] bg-[var(--color-bg-teacher-soft)] p-4 text-[var(--color-text-teacher)] sm:p-5"
+          data-testid="submission-success-card"
+          className="flex items-start gap-4 rounded-[14px] border border-[#a7f3d0] bg-[var(--color-bg-student-soft)] p-4 text-[var(--color-text-student)] sm:p-5"
         >
-          <p className="text-[16px] font-bold">{SUBMISSION_HEADLINES.SUBMITTED}</p>
-          <p className="text-[13px] leading-[20px] text-[var(--color-text-secondary)]">
-            Hệ thống đã ghi nhận bài nộp của bạn thành công. Kết quả sẽ được hiển thị tại trang này ngay sau khi giáo viên hoàn tất kiểm duyệt.
-          </p>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#10b981] text-white">
+            <svg
+              aria-hidden="true"
+              className="h-6 w-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </div>
+          <div className="space-y-1">
+            <p className="text-[18px] font-bold">Submission Successful!</p>
+            <p className="text-[14px] leading-[20px] text-[var(--color-text-primary)]">
+              Your exam has been submitted successfully.
+            </p>
+            <p className="text-[12px] text-[var(--color-text-secondary)]">
+              Kết quả sẽ được hiển thị tại trang này ngay sau khi giáo viên hoàn tất kiểm duyệt.
+            </p>
+          </div>
         </div>
       )}
 
@@ -391,13 +431,84 @@ export function SubmissionStatusPage({
         </div>
       )}
 
+      {/* Read-only view of submitted Multiple Choice and Essay answers */}
+      {submittedDraft &&
+        (submittedDraft.assignment?.questions?.length > 0 || submittedDraft.content) && (
+          <div
+            data-testid="readonly-submitted-answers"
+            className="space-y-4 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-4 sm:p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[16px] font-semibold text-[var(--color-text-primary)]">
+                Bài làm đã nộp (Chế độ chỉ đọc)
+              </h2>
+              <WiseFiBadge tone="gray">Read-only</WiseFiBadge>
+            </div>
+
+            {submittedDraft.assignment?.questions?.length > 0 ? (
+              <div className="space-y-3">
+                {submittedDraft.assignment.questions.map((question, index) => {
+                  const ans = submittedDraft.answers?.[question.id] ?? ''
+                  const optionEntries = question.options ? Object.entries(question.options) : []
+                  const isChoice = optionEntries.length > 0
+                  return (
+                    <div
+                      key={question.id}
+                      className="space-y-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-3.5"
+                    >
+                      <div className="flex items-center gap-2">
+                        <WiseFiBadge tone="blue">Câu {index + 1}</WiseFiBadge>
+                        {question.topic && <WiseFiBadge tone="gray">{question.topic}</WiseFiBadge>}
+                      </div>
+                      <p className="text-[14px] font-medium text-[var(--color-text-primary)]">
+                        {question.prompt}
+                      </p>
+                      {isChoice ? (
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                          {optionEntries.map(([key, label]) => {
+                            const selected = ans === key
+                            return (
+                              <div
+                                key={key}
+                                className={`rounded-[8px] border px-3 py-2 text-[13px] ${
+                                  selected
+                                    ? 'border-[var(--color-action-teacher)] bg-[var(--color-bg-teacher-soft)] font-semibold text-[var(--color-text-primary)]'
+                                    : 'border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)] opacity-75'
+                                }`}
+                              >
+                                <span className="mr-1.5 font-bold">{key}.</span>
+                                {label}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      ) : (
+                        <div className="whitespace-pre-wrap rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-3 text-[13px] text-[var(--color-text-secondary)]">
+                          {ans || 'Chưa có câu trả lời'}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="whitespace-pre-wrap rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4 text-[14px] leading-[22px] text-[var(--color-text-secondary)]">
+                {submittedDraft.content}
+              </div>
+            )}
+          </div>
+        )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-4">
         <div className="flex flex-wrap items-center gap-2">
-          {vm.classroomId && (
-            <WiseFiButton variant="outline" onClick={() => onBackToClass?.(vm.classroomId)}>
-              ← Về lớp {vm.classroomCode || ''}
-            </WiseFiButton>
-          )}
+          <WiseFiButton
+            variant="primary"
+            onClick={() =>
+              vm.classroomId ? onBackToClass?.(vm.classroomId) : onBackToDashboard?.()
+            }
+          >
+            Back to Assignments
+          </WiseFiButton>
           <WiseFiButton variant="outline" onClick={onBackToDashboard}>
             Tất cả lớp học
           </WiseFiButton>

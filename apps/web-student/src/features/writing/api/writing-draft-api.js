@@ -105,17 +105,18 @@ export const writingDraftApi = {
     })
   },
 
-  submitAttempt(assignmentId, { answers, timedOut = false, remainingSeconds }) {
+  submitAttempt(assignmentId, { answers, content, timedOut = false, remainingSeconds }) {
     if (USE_MOCK_ADAPTER) {
       return writingDraftMockAdapter.submitAttempt(assignmentId, {
         answers,
+        content,
         timedOut,
         remainingSeconds,
       })
     }
     return requestAssignment(assignmentId, 'attempt/submit', {
       method: 'POST',
-      body: JSON.stringify({ answers, timedOut, remainingSeconds }),
+      body: JSON.stringify({ answers, content, timedOut, remainingSeconds }),
     })
   },
 }

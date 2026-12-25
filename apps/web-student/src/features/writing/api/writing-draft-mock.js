@@ -34,6 +34,8 @@ const MOCK_ASSIGNMENT_METADATA = {
         topic: 'Writing',
         points: 5,
         options: {},
+        minWords: null,
+        maxWords: null,
       },
     ],
     sections: [],
@@ -111,6 +113,8 @@ export const writingDraftMockAdapter = {
         attemptId: null,
         attemptStatus: null,
         remainingSeconds: assignment?.mode === 'exam' ? assignment.durationSeconds : null,
+        submittedAt: null,
+        deadlineAt: null,
         answers: {},
         assignment,
       }
@@ -144,6 +148,12 @@ export const writingDraftMockAdapter = {
       remainingSeconds:
         existing?.remainingSeconds ??
         (assignment?.mode === 'exam' ? assignment.durationSeconds : null),
+      submittedAt: existing?.submittedAt || null,
+      deadlineAt:
+        existing?.deadlineAt ||
+        (assignment?.mode === 'exam' && assignment?.durationSeconds
+          ? new Date(Date.now() + assignment.durationSeconds * 1000).toISOString()
+          : null),
       answers: existing?.answers || {},
     }
     drafts[key] = next
@@ -186,6 +196,8 @@ export const writingDraftMockAdapter = {
           ? remainingSeconds
           : (existing?.remainingSeconds ??
             (assignment?.mode === 'exam' ? assignment.durationSeconds : null)),
+      submittedAt: existing?.submittedAt || null,
+      deadlineAt: existing?.deadlineAt || null,
       answers: answers || existing?.answers || {},
     }
 
@@ -215,16 +227,22 @@ export const writingDraftMockAdapter = {
     return { ...next, assignment }
   },
 
-  async submitAttempt(assignmentId, { answers, timedOut, remainingSeconds }) {
+  async submitAttempt(assignmentId, { answers, content, timedOut, remainingSeconds }) {
     const key = String(assignmentId)
     const drafts = readAllMockDrafts()
     const existing = drafts[key] || {}
     const baseAssignment = MOCK_ASSIGNMENT_METADATA[Number(assignmentId)] || null
+    const nowIso = new Date().toISOString()
+    const nextContent = typeof content === 'string' ? content : (existing.content || '')
     const next = {
       ...existing,
       assignmentId: Number(assignmentId),
+      content: nextContent,
+      wordCount: countWords(nextContent),
       attemptStatus: timedOut ? 'timed_out' : 'submitted',
       remainingSeconds: timedOut ? 0 : (remainingSeconds ?? existing.remainingSeconds ?? 0),
+      submittedAt: timedOut ? (existing.deadlineAt || nowIso) : nowIso,
+      deadlineAt: existing.deadlineAt || null,
       answers: answers || existing.answers || {},
     }
     drafts[key] = next

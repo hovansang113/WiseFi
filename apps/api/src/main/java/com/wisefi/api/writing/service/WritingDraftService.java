@@ -12,6 +12,7 @@ import com.wisefi.api.assignment.entity.AssignmentEntity;
 import com.wisefi.api.assignment.repository.AssignmentRepository;
 import com.wisefi.api.attempt.entity.AttemptEntity;
 import com.wisefi.api.attempt.repository.AttemptRepository;
+import com.wisefi.api.attempt.service.AttemptFinalizationService;
 import com.wisefi.api.class_management.entity.ClassroomEntity;
 import com.wisefi.api.class_management.entity.ClassroomMemberId;
 import com.wisefi.api.class_management.repository.ClassroomMemberRepository;
@@ -47,7 +48,8 @@ public class WritingDraftService {
 		STUDENT_NOT_ACTIVE,
 		ASSIGNMENT_FORBIDDEN,
 		SUBMISSION_FINALIZED,
-		VERSION_CONFLICT
+		VERSION_CONFLICT,
+		VALIDATION_FAILED
 	}
 
 	public static final class WritingDraftException extends RuntimeException {
@@ -74,8 +76,11 @@ public class WritingDraftService {
 	private final ExamVersionRepository examVersions;
 	private final AttemptRepository attempts;
 	private final StudentPreExamService preExamService;
+	private final AttemptFinalizationService finalizationService;
 	private final ObjectMapper mapper;
+	private final java.time.Clock clock;
 
+	@org.springframework.beans.factory.annotation.Autowired
 	public WritingDraftService(
 			UserRepository users,
 			WritingDraftRepository writingDrafts,
@@ -85,7 +90,34 @@ public class WritingDraftService {
 			ExamVersionRepository examVersions,
 			AttemptRepository attempts,
 			StudentPreExamService preExamService,
+			AttemptFinalizationService finalizationService,
 			ObjectMapper mapper) {
+		this(
+				users,
+				writingDrafts,
+				assignments,
+				classrooms,
+				classroomMembers,
+				examVersions,
+				attempts,
+				preExamService,
+				finalizationService,
+				mapper,
+				java.time.Clock.systemUTC());
+	}
+
+	WritingDraftService(
+			UserRepository users,
+			WritingDraftRepository writingDrafts,
+			AssignmentRepository assignments,
+			ClassroomRepository classrooms,
+			ClassroomMemberRepository classroomMembers,
+			ExamVersionRepository examVersions,
+			AttemptRepository attempts,
+			StudentPreExamService preExamService,
+			AttemptFinalizationService finalizationService,
+			ObjectMapper mapper,
+			java.time.Clock clock) {
 		this.users = users;
 		this.writingDrafts = writingDrafts;
 		this.assignments = assignments;
@@ -94,7 +126,9 @@ public class WritingDraftService {
 		this.examVersions = examVersions;
 		this.attempts = attempts;
 		this.preExamService = preExamService;
+		this.finalizationService = finalizationService;
 		this.mapper = mapper;
+		this.clock = clock;
 	}
 
 	@Transactional(readOnly = true)
@@ -149,6 +183,7 @@ public class WritingDraftService {
 							"A newer draft version already exists on the server.");
 				}
 				existing.updateDraft(content, wordCount);
+				existing.touchUpdatedAt(Instant.now(clock));
 				savedDraft = writingDrafts.saveAndFlush(existing);
 			} else {
 				if (request.expectedVersion() != null && request.expectedVersion() != 0L) {
@@ -200,51 +235,168 @@ public class WritingDraftService {
 
 	@Transactional
 	public WritingDraftResponse submitAttempt(long studentId, long assignmentId, SubmitAttemptRequest request) {
+		// Acquire pessimistic row lock BEFORE reading the attempt into Hibernate's L1 cache
+		// so concurrent submissions always see the latest committed attempt status.
+		AttemptEntity lockedAttempt = (assignmentId > 0)
+				? attempts.findWithLockByAssignmentIdAndStudentId(assignmentId, studentId).orElse(null)
+				: null;
+
 		AssignmentResolution resolution = validateStudentAndAssignment(studentId, assignmentId);
 		if (resolution.assignment() == null) {
 			throw new WritingDraftException(
 					DraftErrorCode.INVALID_ASSIGNMENT,
 					"Assignment record is required to submit.");
 		}
-		if (!resolution.context().editable()) {
+		if (lockedAttempt == null) {
+			lockedAttempt = resolution.attempt();
+		}
+
+		Instant now = Instant.now(clock);
+		boolean clientTimedOut = request != null && request.timedOut();
+
+		if (lockedAttempt != null && lockedAttempt.isFinalized()) {
+			if (clientTimedOut && "timed_out".equals(lockedAttempt.getStatus())) {
+				WritingDraftEntity draft = writingDrafts.findByStudentIdAndAssignmentId(studentId, assignmentId).orElse(null);
+				return buildResponse(assignmentId, draft, lockedAttempt, withEditable(resolution.context(), false));
+			}
 			throw new WritingDraftException(
 					DraftErrorCode.SUBMISSION_FINALIZED,
 					"Assignment has already been submitted.");
 		}
 
-		AttemptEntity attempt = ensureInProgressAttempt(studentId, resolution.assignment(), resolution.attempt());
+		AttemptEntity attempt = ensureInProgressAttempt(studentId, resolution.assignment(), lockedAttempt);
+		WritingDraftEntity draft = writingDrafts.findByStudentIdAndAssignmentId(studentId, assignmentId).orElse(null);
+
+		boolean serverExpired = attempt.isExpired(now);
+		boolean isTimedOut = serverExpired || clientTimedOut;
+
+		if (isTimedOut) {
+			// When server deadline has already passed, finalize the latest server-saved draft as-is.
+			if (!serverExpired && request != null && request.answers() != null) {
+				String answersJson = sanitizeAnswersJson(request.answers(), resolution.context());
+				attempt.saveProgress(answersJson, 0);
+			}
+			Instant cutoff = attempt.getDeadlineAt() != null ? attempt.getDeadlineAt() : now;
+			attempt.finalizeAttempt("timed_out", cutoff, 0);
+			attempt = attempts.saveAndFlush(attempt);
+			return buildResponse(assignmentId, draft, attempt, withEditable(resolution.context(), false));
+		}
+
 		if (request != null && request.answers() != null) {
 			String answersJson = sanitizeAnswersJson(request.answers(), resolution.context());
 			attempt.saveProgress(answersJson, request.remainingSeconds());
 		}
-		boolean timedOut = request != null && request.timedOut();
-		Integer finalRemaining = timedOut
-				? 0
-				: (request == null ? attempt.getRemainingSeconds() : request.remainingSeconds());
-		attempt.finalizeAttempt(timedOut ? "timed_out" : "submitted", Instant.now(), finalRemaining);
+
+		String draftContent = draft == null ? "" : draft.getContent();
+		if (request != null && request.content() != null) {
+			draftContent = request.content();
+			int wordCount = countWords(draftContent);
+			if (draft != null) {
+				draft.updateDraft(draftContent, wordCount);
+				draft = writingDrafts.saveAndFlush(draft);
+			} else {
+				draft = writingDrafts.saveAndFlush(new WritingDraftEntity(studentId, assignmentId, draftContent, wordCount));
+			}
+		}
+
+		Map<String, String> finalAnswers = parseAnswersMap(attempt.getAnswers());
+		validateSubmission(resolution.context(), finalAnswers, draftContent);
+
+		Integer finalRemaining = request == null ? attempt.getRemainingSeconds() : request.remainingSeconds();
+		attempt.finalizeAttempt("submitted", now, finalRemaining);
 		attempt = attempts.saveAndFlush(attempt);
 
-		WritingDraftEntity draft = writingDrafts.findByStudentIdAndAssignmentId(studentId, assignmentId).orElse(null);
-		WritingAssignmentContext updatedContext = withEditable(resolution.context(), false);
-		return buildResponse(assignmentId, draft, attempt, updatedContext);
+		return buildResponse(assignmentId, draft, attempt, withEditable(resolution.context(), false));
+	}
+
+	private void validateSubmission(
+			WritingAssignmentContext context,
+			Map<String, String> answers,
+			String draftContent) {
+		if (context == null) {
+			return;
+		}
+		List<ExamQuestionItem> questions = context.questions();
+		if (questions != null && !questions.isEmpty()) {
+			List<Integer> invalidQuestions = new ArrayList<>();
+			for (int i = 0; i < questions.size(); i++) {
+				ExamQuestionItem q = questions.get(i);
+				int questionNumber = i + 1;
+				String answer = answers == null ? null : answers.get(q.id());
+				if (answer == null || answer.trim().isEmpty()) {
+					invalidQuestions.add(questionNumber);
+					continue;
+				}
+				if (q.options() != null && !q.options().isEmpty()) {
+					if (!q.options().containsKey(answer.trim())) {
+						invalidQuestions.add(questionNumber);
+					}
+				} else if (q.minWords() != null || q.maxWords() != null) {
+					int wc = countWords(answer);
+					if ((q.minWords() != null && wc < q.minWords())
+							|| (q.maxWords() != null && wc > q.maxWords())) {
+						invalidQuestions.add(questionNumber);
+					}
+				}
+			}
+			if (!invalidQuestions.isEmpty()) {
+				String numbers = invalidQuestions.stream()
+						.map(String::valueOf)
+						.collect(java.util.stream.Collectors.joining(", "));
+				throw new WritingDraftException(
+						DraftErrorCode.VALIDATION_FAILED,
+						"Submission blocked: " + invalidQuestions.size()
+								+ " question(s) incomplete or invalid (Questions: " + numbers + ").");
+			}
+			return;
+		}
+
+		// Standalone writing assignment validation
+		if (draftContent == null || draftContent.trim().isEmpty()) {
+			throw new WritingDraftException(
+					DraftErrorCode.VALIDATION_FAILED,
+					"Submission blocked: writing answer cannot be empty.");
+		}
+		int wordCount = countWords(draftContent);
+		if (context.minWords() != null && wordCount < context.minWords()) {
+			throw new WritingDraftException(
+					DraftErrorCode.VALIDATION_FAILED,
+					"Submission blocked: answer must be at least " + context.minWords() + " words.");
+		}
+		if (context.maxWords() != null && wordCount > context.maxWords()) {
+			throw new WritingDraftException(
+					DraftErrorCode.VALIDATION_FAILED,
+					"Submission blocked: answer must not exceed " + context.maxWords() + " words.");
+		}
 	}
 
 	private AttemptEntity ensureInProgressAttempt(
 			long studentId, AssignmentEntity assignment, AttemptEntity existingAttempt) {
-		Integer initialRemaining = "exam".equalsIgnoreCase(assignment.getMode())
-				? assignment.getDurationSeconds()
-				: null;
+		Instant now = Instant.now(clock);
+		boolean isExam = "exam".equalsIgnoreCase(assignment.getMode());
+		Integer initialRemaining = isExam ? assignment.getDurationSeconds() : null;
+		Instant deadlineAt = null;
+		if (isExam && assignment.getDurationSeconds() != null && assignment.getDurationSeconds() > 0) {
+			deadlineAt = now.plusSeconds(assignment.getDurationSeconds());
+			if (assignment.getDueAt() != null
+					&& assignment.getDueAt().isAfter(now)
+					&& assignment.getDueAt().isBefore(deadlineAt)) {
+				deadlineAt = assignment.getDueAt();
+			}
+		}
+
 		if (existingAttempt == null) {
 			AttemptEntity created = AttemptEntity.start(
 					assignment.getId(),
 					assignment.getClassroomId(),
 					studentId,
-					Instant.now(),
+					now,
+					deadlineAt,
 					initialRemaining);
 			return attempts.saveAndFlush(created);
 		}
 		if ("awaiting_permission".equals(existingAttempt.getStatus())) {
-			existingAttempt.transitionToInProgress(Instant.now(), initialRemaining);
+			existingAttempt.transitionToInProgress(now, deadlineAt, initialRemaining);
 			return attempts.saveAndFlush(existingAttempt);
 		}
 		return existingAttempt;
@@ -309,8 +461,10 @@ public class WritingDraftService {
 						.orElse(new WordRange(null, null));
 
 		AttemptEntity attempt = attempts.findByAssignmentIdAndStudentId(assignmentId, studentId).orElse(null);
-		boolean editable = attempt == null
-				|| (!"submitted".equals(attempt.getStatus()) && !"timed_out".equals(attempt.getStatus()));
+		if (attempt != null && attempt.isExpired(Instant.now(clock)) && finalizationService != null) {
+			attempt = finalizationService.finalizeIfExpired(attempt.getId());
+		}
+		boolean editable = attempt == null || !attempt.isFinalized();
 
 		WritingAssignmentContext context = new WritingAssignmentContext(
 				assignment.getId(),
@@ -363,7 +517,16 @@ public class WritingDraftService {
 							options.put(entry.getKey(), entry.getValue().asString("")));
 				}
 				String hint = node.hasNonNull("hint") ? node.get("hint").asString(null) : null;
-				items.add(new ExamQuestionItem(id, type, prompt, topic, points, options, hint));
+				Integer minWords = readPositiveInt(node, "minWords", "min_words");
+				Integer maxWords = readPositiveInt(node, "maxWords", "max_words");
+				if (minWords == null && maxWords == null && "ESSAY".equalsIgnoreCase(type)) {
+					WordRange fromPrompt = StudentPreExamService.parseEssayWordLimitsFromPrompt(prompt);
+					if (fromPrompt != null) {
+						minWords = fromPrompt.min();
+						maxWords = fromPrompt.max();
+					}
+				}
+				items.add(new ExamQuestionItem(id, type, prompt, topic, points, options, hint, minWords, maxWords));
 			}
 			return items;
 		} catch (JacksonException ignored) {
@@ -487,6 +650,14 @@ public class WritingDraftService {
 		}
 	}
 
+	private static Integer readPositiveInt(JsonNode node, String primaryKey, String fallbackKey) {
+		JsonNode target = node.hasNonNull(primaryKey) ? node.get(primaryKey) : node.get(fallbackKey);
+		if (target != null && target.isNumber() && target.intValue() > 0) {
+			return target.intValue();
+		}
+		return null;
+	}
+
 	private WritingDraftResponse buildResponse(
 			long assignmentId,
 			WritingDraftEntity draft,
@@ -500,9 +671,25 @@ public class WritingDraftService {
 
 		Long attemptId = attempt == null ? null : attempt.getId();
 		String attemptStatus = attempt == null ? null : attempt.getStatus();
-		Integer remainingSeconds = attempt != null && attempt.getRemainingSeconds() != null
-				? attempt.getRemainingSeconds()
-				: (context != null && "exam".equals(context.mode()) ? context.durationSeconds() : null);
+		Instant submittedAt = attempt == null ? null : attempt.getSubmittedAt();
+		Instant deadlineAt = attempt == null ? null : attempt.getDeadlineAt();
+		Integer remainingSeconds;
+		if (context != null && "exam".equals(context.mode())) {
+			if (attempt != null && attempt.isFinalized()) {
+				remainingSeconds = 0;
+			} else if (deadlineAt != null) {
+				long millisLeft = Math.max(0L, java.time.Duration.between(Instant.now(clock), deadlineAt).toMillis());
+				int deadlineRemaining = (int) Math.min(Integer.MAX_VALUE, millisLeft == 0 ? 0 : (millisLeft + 999) / 1000);
+				Integer savedRemaining = attempt != null ? attempt.getRemainingSeconds() : null;
+				remainingSeconds = savedRemaining != null ? Math.min(savedRemaining, deadlineRemaining) : deadlineRemaining;
+			} else if (attempt != null && attempt.getRemainingSeconds() != null) {
+				remainingSeconds = attempt.getRemainingSeconds();
+			} else {
+				remainingSeconds = context.durationSeconds();
+			}
+		} else {
+			remainingSeconds = attempt != null ? attempt.getRemainingSeconds() : null;
+		}
 		Map<String, String> answers = attempt == null ? Map.of() : parseAnswersMap(attempt.getAnswers());
 
 		return new WritingDraftResponse(
@@ -515,6 +702,8 @@ public class WritingDraftService {
 				attemptId,
 				attemptStatus,
 				remainingSeconds,
+				submittedAt,
+				deadlineAt,
 				answers,
 				context);
 	}

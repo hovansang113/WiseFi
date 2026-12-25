@@ -1,10 +1,43 @@
 package com.wisefi.api.attempt.repository;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import com.wisefi.api.attempt.entity.AttemptEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface AttemptRepository extends JpaRepository<AttemptEntity, Long> {
 	Optional<AttemptEntity> findByAssignmentIdAndStudentId(long assignmentId, long studentId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select a from AttemptEntity a where a.assignmentId = :assignmentId and a.studentId = :studentId")
+	Optional<AttemptEntity> findWithLockByAssignmentIdAndStudentId(
+			@Param("assignmentId") long assignmentId, @Param("studentId") long studentId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select a from AttemptEntity a where a.id = :id")
+	Optional<AttemptEntity> findByIdWithLock(@Param("id") long id);
+
+	@Query("""
+			select a from AttemptEntity a
+			where a.status = 'in_progress'
+				and a.deadlineAt is not null
+				and a.deadlineAt <= :now
+			""")
+	List<AttemptEntity> findExpiredInProgressAttempts(@Param("now") Instant now);
+
+	@Query("""
+			select a from AttemptEntity a
+			where a.studentId = :studentId
+				and a.status = 'in_progress'
+				and a.deadlineAt is not null
+				and a.deadlineAt <= :now
+			""")
+	List<AttemptEntity> findExpiredInProgressAttemptsByStudentId(
+			@Param("studentId") long studentId, @Param("now") Instant now);
 }

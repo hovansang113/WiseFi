@@ -8,9 +8,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import com.wisefi.api.attempt.service.AttemptFinalizationService;
 import com.wisefi.api.submission.dto.response.StudentSubmissionStatusResponse;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -30,14 +32,27 @@ public class StudentSubmissionService {
 
 	private final StudentSubmissionRepository repository;
 	private final ObjectMapper mapper;
+	private final AttemptFinalizationService finalizationService;
 
 	public StudentSubmissionService(StudentSubmissionRepository repository, ObjectMapper mapper) {
+		this(repository, mapper, null);
+	}
+
+	@Autowired
+	public StudentSubmissionService(
+			StudentSubmissionRepository repository,
+			ObjectMapper mapper,
+			AttemptFinalizationService finalizationService) {
 		this.repository = repository;
 		this.mapper = mapper;
+		this.finalizationService = finalizationService;
 	}
 
 	@Transactional(readOnly = true)
 	public Optional<StudentSubmissionStatusResponse> getSubmissionStatus(long studentId, long assignmentId) {
+		if (finalizationService != null) {
+			finalizationService.finalizeExpiredForStudent(studentId);
+		}
 		return repository.findSubmissionForStudent(studentId, assignmentId)
 				.map(this::toStatusResponse);
 	}

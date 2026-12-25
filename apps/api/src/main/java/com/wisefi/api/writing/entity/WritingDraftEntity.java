@@ -73,6 +73,10 @@ public class WritingDraftEntity {
 		this.wordCount = wordCount;
 	}
 
+	public void touchUpdatedAt(Instant updatedAt) {
+		this.updatedAt = updatedAt;
+	}
+
 	public Long getId() {
 		return id;
 	}
