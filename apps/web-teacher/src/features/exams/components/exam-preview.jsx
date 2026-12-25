@@ -1,13 +1,14 @@
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { ExamContentField } from './exam-content-field.jsx'
+import { ExamListeningAudio } from './exam-listening-audio.jsx'
 import { ExamPracticeNotes } from './exam-practice-notes.jsx'
 import { ExamQuestion } from './exam-question.jsx'
 import { EXAM_MODES } from '../exam-modes.js'
 
 const scoreFormatter = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
-export function ExamPreview({ draft, editing, dirty, action, onToggleEditing, onChange, onSave, onApprove }) {
-  const { content, versionId, approvedAt, sourceName } = draft
+export function ExamPreview({ draft, editing, dirty, action, onToggleEditing, onChange, onSave, onApprove, onSaveListening }) {
+  const { content, versionId, approvedAt, sourceName, listeningAudio } = draft
   const { layout, questions } = content
   const header = layout?.header
   const practice = layout?.format === 'PRACTICE'
@@ -65,7 +66,8 @@ export function ExamPreview({ draft, editing, dirty, action, onToggleEditing, on
               {action === 'save' ? 'Đang lưu…' : 'Lưu nháp'}
             </WiseFiButton>
             {versionId && (
-              <WiseFiButton disabled={Boolean(action) || dirty} onClick={onApprove}>
+              <WiseFiButton disabled={Boolean(action) || dirty || (layout?.format === 'EXAM' && !listeningAudio)}
+                onClick={onApprove}>
                 {action === 'approve' ? 'Đang duyệt…' : 'Duyệt đề'}
               </WiseFiButton>
             )}
@@ -126,11 +128,16 @@ export function ExamPreview({ draft, editing, dirty, action, onToggleEditing, on
                     </div>
                   )}
                   {section.listeningScript != null && (
-                    <details className="exam-stimulus exam-listening">
-                      <summary>Kịch bản nghe dành cho giáo viên</summary>
-                      <ExamContentField label="Kịch bản nghe" hideLabel value={section.listeningScript} editing={editing}
-                        maxLength={4000} rows={5} onChange={(value) => changeSection(index, 'listeningScript', value)} />
-                    </details>
+                    <>
+                      <ExamListeningAudio key={`${versionId}:${listeningAudio?.fileName}:${listeningAudio?.maxPlays}`}
+                        versionId={versionId} audio={listeningAudio} approved={Boolean(approvedAt)}
+                        onSave={onSaveListening} />
+                      <details className="exam-stimulus exam-listening">
+                        <summary>Kịch bản nghe dành cho giáo viên</summary>
+                        <ExamContentField label="Kịch bản nghe" hideLabel value={section.listeningScript} editing={editing}
+                          maxLength={4000} rows={5} onChange={(value) => changeSection(index, 'listeningScript', value)} />
+                      </details>
+                    </>
                   )}
                   {questions.slice(section.firstQuestion - 1, section.lastQuestion)
                     .map((question, offset) => renderQuestion(question, section.firstQuestion - 1 + offset))}

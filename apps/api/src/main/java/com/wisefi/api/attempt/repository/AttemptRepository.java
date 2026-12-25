@@ -8,10 +8,16 @@ import com.wisefi.api.attempt.entity.AttemptEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AttemptRepository extends JpaRepository<AttemptEntity, Long> {
+	@Modifying
+	@Query(value = "update attempts set listening_plays_used = listening_plays_used + 1 where id = :id",
+			nativeQuery = true)
+	void consumeListeningPlay(@Param("id") long id);
+
 	Optional<AttemptEntity> findByAssignmentIdAndStudentId(long assignmentId, long studentId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)

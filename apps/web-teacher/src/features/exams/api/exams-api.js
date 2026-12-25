@@ -27,5 +27,13 @@ export const examsApi = {
       : teacherRequest(EXAMS_PATH, json('POST', body))
   },
   approve: (id) => teacherRequest(`${EXAMS_PATH}/versions/${id}/approve`, { method: 'POST' }),
+  saveListening(id, file, maxPlays) {
+    const body = new FormData()
+    body.append('maxPlays', String(maxPlays))
+    if (file) body.append('file', file)
+    return teacherRequest(`${EXAMS_PATH}/versions/${id}/listening`, { method: 'PUT', body }, { timeout: 30_000 })
+  },
+  previewListening: (id, signal) => teacherRequest(`${EXAMS_PATH}/versions/${id}/listening/audio`,
+    { signal }, { timeout: 30_000, responseType: 'blob' }),
   assign: (id, request) => teacherRequest(`${EXAMS_PATH}/versions/${id}/assignments`, json('POST', request)),
 }

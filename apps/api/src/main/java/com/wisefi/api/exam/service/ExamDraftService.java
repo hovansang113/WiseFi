@@ -14,6 +14,7 @@ import com.wisefi.api.exam.dto.ExamContent.QuestionType;
 import com.wisefi.api.exam.dto.ExamLayout;
 import com.wisefi.api.exam.dto.request.SaveExamDraftRequest;
 import com.wisefi.api.exam.dto.response.ExamVersionResponse;
+import com.wisefi.api.exam.dto.response.ListeningAudioInfo;
 import com.wisefi.api.exam.entity.ExamEntity;
 import com.wisefi.api.exam.entity.ExamVersionEntity;
 import com.wisefi.api.exam.integration.document.DocumentTextExtractor;
@@ -76,6 +77,9 @@ public class ExamDraftService {
 		if (version.getApprovedAt() != null) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Đề đã duyệt không thể chỉnh sửa.");
 		}
+		if (version.getListeningMaxPlays() != null && !hasListening(request.content().layout())) {
+			versions.clearListeningAudio(versionId);
+		}
 		write(version, request);
 		return response(version);
 	}
@@ -90,6 +94,9 @@ public class ExamDraftService {
 		if (!validator.validate(saved.content()).isEmpty() || !ExamTemplate.matches(saved.content())) {
 			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
 					"Hãy lưu bản nháp có đầy đủ câu hỏi và đáp án trước khi duyệt.");
+		}
+		if (hasListening(saved.content().layout()) && saved.listeningAudio() == null) {
+			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Hãy tải tệp nghe lên trước khi duyệt đề.");
 		}
 		version.approve(teacherId, Instant.now());
 		return response(version);
@@ -147,7 +154,14 @@ public class ExamDraftService {
 		String sourceName = source.isString() ? source.asString() : source.path("filename").asString("");
 		return new ExamVersionResponse(version.getId(),
 				new ExamContent(version.getTitle(), version.getInstructions(), questions, layout),
-				version.getAuthoringPrompt(), sourceName, version.getApprovedAt());
+				version.getAuthoringPrompt(), sourceName, version.getApprovedAt(),
+				hasListening(layout) && version.getListeningMaxPlays() != null
+						? new ListeningAudioInfo(version.getListeningFileName(), version.getListeningMaxPlays())
+						: null);
+	}
+
+	private static boolean hasListening(ExamLayout layout) {
+		return layout != null && layout.format() == ExamLayout.Format.EXAM;
 	}
 
 	private static ResponseStatusException notFound() {

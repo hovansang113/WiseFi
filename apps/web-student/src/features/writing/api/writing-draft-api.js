@@ -23,31 +23,38 @@ function getAuthToken() {
   }
 }
 
-async function requestAssignment(assignmentId, suffix, options = {}) {
+async function requestAssignment(assignmentId, suffix, options = {}, audioResponse = false) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), audioResponse ? 30_000 : REQUEST_TIMEOUT_MS)
   try {
     const token = getAuthToken()
     const response = await fetch(`/api/student/assignments/${assignmentId}/${suffix}`, {
       ...options,
       headers: {
-        Accept: 'application/json',
+        Accept: audioResponse ? 'audio/*, application/problem+json' : 'application/json',
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },
-      signal: options.keepalive ? undefined : controller.signal,
+      signal: options.keepalive ? undefined
+        : options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal,
     })
 
-    const body = await response.json().catch(() => null)
     if (!response.ok) {
+      const body = await response.json().catch(() => null)
       throw new WritingDraftApiError(
         response.status,
         body?.errorCode || null,
         body?.detail || body?.message || `HTTP ${response.status}`,
       )
     }
-    return body
+    if (audioResponse) {
+      return {
+        audio: await response.arrayBuffer(),
+        remainingPlays: Number(response.headers.get('X-Listening-Plays-Remaining')),
+      }
+    }
+    return await response.json().catch(() => null)
   } catch (error) {
     if (error instanceof WritingDraftApiError) {
       throw error
@@ -64,6 +71,14 @@ async function requestAssignment(assignmentId, suffix, options = {}) {
 
 export const writingDraftApi = {
   isMockMode: USE_MOCK_ADAPTER,
+
+  getListeningStatus(assignmentId, signal) {
+    return requestAssignment(assignmentId, 'listening', { signal })
+  },
+
+  playListening(assignmentId, signal) {
+    return requestAssignment(assignmentId, 'listening/play', { method: 'POST', signal }, true)
+  },
 
   getDraft(assignmentId) {
     if (USE_MOCK_ADAPTER) {

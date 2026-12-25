@@ -49,6 +49,9 @@ public class AttemptEntity {
 	@Column(name = "remaining_seconds")
 	private Integer remainingSeconds;
 
+	@Column(name = "listening_plays_used", nullable = false, insertable = false, updatable = false)
+	private int listeningPlaysUsed;
+
 	protected AttemptEntity() {
 	}
 
@@ -193,4 +196,9 @@ public class AttemptEntity {
 	public Integer getRemainingSeconds() {
 		return remainingSeconds;
 	}
+
+	public int getListeningPlaysUsed() {
+		return listeningPlaysUsed;
+	}
+
 }

@@ -100,6 +100,20 @@ export function TeacherExamPage({
     })
   }
 
+  async function saveListening(file, maxPlays) {
+    if (action || !draft?.versionId) return
+    const { versionId } = draft
+    setAction('listening')
+    setNotice(null)
+    try {
+      const listeningAudio = await examsApi.saveListening(versionId, file, maxPlays)
+      setDraft((current) => current?.versionId === versionId ? { ...current, listeningAudio } : current)
+      setNotice({ message: 'Đã lưu tệp và số lượt nghe.', nearPreview: true })
+    } finally {
+      setAction('')
+    }
+  }
+
   async function assignExam(request) {
     if (!assignmentTarget || action) return
     setAction('assign')
@@ -159,6 +173,7 @@ export function TeacherExamPage({
               setDirty(true)
             }}
             onSave={() => run('save', () => examsApi.save(draft), 'Đã lưu bản nháp.')}
+            onSaveListening={saveListening}
             onApprove={() => run('approve', () => examsApi.approve(draft.versionId), 'Đã duyệt đề.')} />
         </div>
       )}

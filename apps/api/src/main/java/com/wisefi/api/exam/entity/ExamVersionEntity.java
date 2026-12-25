@@ -53,6 +53,15 @@ public class ExamVersionEntity {
 	@Column(name = "answer_explanations")
 	private String answerExplanations;
 
+	@Column(name = "listening_file_name", insertable = false, updatable = false)
+	private String listeningFileName;
+
+	@Column(name = "listening_content_type", insertable = false, updatable = false)
+	private String listeningContentType;
+
+	@Column(name = "listening_max_plays", insertable = false, updatable = false)
+	private Integer listeningMaxPlays;
+
 	@Column(name = "approved_by")
 	private Long approvedBy;
 
@@ -118,6 +127,18 @@ public class ExamVersionEntity {
 
 	public String getAnswerExplanations() {
 		return answerExplanations;
+	}
+
+	public String getListeningFileName() {
+		return listeningFileName;
+	}
+
+	public String getListeningContentType() {
+		return listeningContentType;
+	}
+
+	public Integer getListeningMaxPlays() {
+		return listeningMaxPlays;
 	}
 
 	public Instant getApprovedAt() {
