@@ -59,6 +59,7 @@ jobs:
         run: printf 'MYSQL_PORT=%s\n' "$DB_PORT" >> "$GITHUB_ENV"
       - name: Test and build Spring Boot
         run: |
+          export WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY="$(openssl rand -base64 32)"
           build_log="$RUNNER_TEMP/wisefi-gradle.log"
           if bash ./gradlew --no-daemon --console=plain test bootJar 2>&1 | tee "$build_log"; then
             exit 0
