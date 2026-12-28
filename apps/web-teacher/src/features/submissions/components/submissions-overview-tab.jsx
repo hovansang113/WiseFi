@@ -10,12 +10,6 @@ const STATUS_META = {
   sent: { tone: 'green', label: 'Đã gửi' },
 }
 
-const DISABLED_TOOLTIP = 'Tính năng đang phát triển'
-
-function preventPlaceholderClick(event) {
-  event.preventDefault()
-}
-
 function formatScorePair(aiDraftScore, teacherScore) {
   const ai = aiDraftScore != null ? Number(aiDraftScore).toFixed(1) : '—'
   const teacher = teacherScore != null ? Number(teacherScore).toFixed(1) : '—'
@@ -203,10 +197,7 @@ export function SubmissionsOverviewTab({ classId, onOpenAssignmentSubmissions })
                   {hasPendingReview && (
                     <WiseFiButton
                       variant="primary"
-                      aria-disabled="true"
-                      title={DISABLED_TOOLTIP}
-                      className="cursor-not-allowed"
-                      onClick={preventPlaceholderClick}
+                      onClick={() => onOpenAssignmentSubmissions?.(item.id)}
                     >
                       Chấm &amp; Duyệt AI →
                     </WiseFiButton>

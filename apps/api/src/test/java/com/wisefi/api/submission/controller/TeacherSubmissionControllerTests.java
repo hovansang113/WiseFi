@@ -14,6 +14,7 @@ import com.wisefi.api.submission.dto.response.AssignmentSubmissionsResponse.Subm
 import com.wisefi.api.submission.dto.response.TeacherSubmissionsOverviewResponse;
 import com.wisefi.api.submission.dto.response.TeacherSubmissionsOverviewResponse.Kpis;
 import com.wisefi.api.submission.service.TeacherSubmissionService;
+import com.wisefi.api.submission.service.TeacherExamReviewService;
 import com.wisefi.api.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +51,9 @@ class TeacherSubmissionControllerTests {
 
 	@MockitoBean
 	private TeacherSubmissionService submissionService;
+
+	@MockitoBean
+	private TeacherExamReviewService examReviews;
 
 	@MockitoBean
 	private UserRepository users;

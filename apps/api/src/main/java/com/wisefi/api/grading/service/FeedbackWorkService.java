@@ -1,18 +1,22 @@
 package com.wisefi.api.grading.service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.wisefi.api.assignment.repository.AssignmentRepository;
 import com.wisefi.api.attempt.repository.AttemptRepository;
 import com.wisefi.api.attempt.repository.AttemptResultRepository;
+import com.wisefi.api.exam.dto.ExamLayout;
 import com.wisefi.api.exam.repository.ExamVersionRepository;
 import com.wisefi.api.grading.dto.AutomaticResult.Breakdown;
 import com.wisefi.api.grading.dto.AutomaticResult.FeedbackNote;
 import com.wisefi.api.grading.integration.groq.GroqFeedbackClient.AnswerSample;
+import com.wisefi.api.grading.integration.groq.GroqFeedbackClient.FeedbackAnalysis;
 import com.wisefi.api.grading.pii.GradingSubmissionInput;
 import com.wisefi.api.grading.pii.PiiAnonymizerService;
 import com.wisefi.api.user.repository.UserRepository;
@@ -59,7 +63,7 @@ public class FeedbackWorkService {
 			return null;
 		}
 		if (automatic.details().reviewCount() == 0 && automatic.incorrectCount() == 0) {
-			return new FeedbackInput(automatic.details().topics(), List.of());
+			return new FeedbackInput(automatic.details().topics(), List.of(), List.of(), null);
 		}
 
 		var attempt = attempts.findById(attemptId).orElseThrow();
@@ -71,14 +75,30 @@ public class FeedbackWorkService {
 		JsonNode key = mapper.readTree(version.getAnswerKey());
 		var samples = new ArrayList<AnswerSample>();
 		var sampledTopics = new HashSet<String>();
+		var writingWeights = new LinkedHashMap<String, BigDecimal>();
+		boolean exam = "exam".equals(assignment.getMode());
+		BigDecimal earned = BigDecimal.ZERO;
+		BigDecimal possible = BigDecimal.ZERO;
 		for (JsonNode question : questions) {
 			String questionId = question.path("id").asString();
 			String answer = answers.path(questionId).asString("");
-			String topic = question.path("topic").asString();
+			String topic = question.path("topic").asString("Tiếng Anh");
 			String prompt = question.path("prompt").asString();
-			if ("ESSAY".equals(question.path("type").asString()) && !answer.isBlank()) {
-				samples.add(new AnswerSample(topic, prompt, answer, null));
-			} else if ("incorrect".equals(automatic.details().items().get(questionId).status())
+			var item = automatic.details().items().get(questionId);
+			if (item == null) {
+				continue;
+			}
+			var points = AutomaticGradingService.questionPoints(question);
+			possible = possible.add(points);
+			if ("correct".equals(item.status())) {
+				earned = earned.add(points);
+			} else if ("review".equals(item.status())) {
+				String reviewKey = exam ? "item_" + (writingWeights.size() + 1) : null;
+				if (reviewKey != null) {
+					writingWeights.put(reviewKey, points);
+				}
+				samples.add(new AnswerSample(topic, prompt, answer, null, reviewKey));
+			} else if ("incorrect".equals(item.status())
 					&& sampledTopics.size() < 8 && sampledTopics.add(topic)) {
 				var options = question.path("options");
 				String expected = key.path(questionId).asString();
@@ -87,15 +107,26 @@ public class FeedbackWorkService {
 			}
 		}
 		if (questions.isEmpty()) {
+			String reviewKey = exam ? "item_1" : null;
 			drafts.findByStudentIdAndAssignmentId(attempt.getStudentId(), attempt.getAssignmentId())
 					.filter(draft -> !draft.getContent().isBlank())
-					.ifPresent(draft -> samples.add(new AnswerSample("Viết", version.getInstructions(), draft.getContent(), null)));
+					.ifPresent(draft -> samples.add(new AnswerSample("Viết", version.getInstructions(), draft.getContent(),
+							null, reviewKey)));
+			if (reviewKey != null && !samples.isEmpty()) {
+				writingWeights.put(reviewKey, BigDecimal.ONE);
+				possible = BigDecimal.ONE;
+			}
 		}
 		if (samples.isEmpty()) {
-			return new FeedbackInput(automatic.details().topics(), List.of());
+			return new FeedbackInput(automatic.details().topics(), List.of(), List.of(), null);
 		}
 
 		var text = new LinkedHashMap<String, String>();
+		var criteria = writingWeights.isEmpty() || version.getExamLayout() == null ? List.<String>of()
+				: mapper.readValue(version.getExamLayout(), ExamLayout.class).writingCriteriaOrEmpty();
+		for (int index = 0; index < criteria.size(); index++) {
+			text.put("criterion" + index, criteria.get(index));
+		}
 		for (int index = 0; index < samples.size(); index++) {
 			text.put("prompt" + index, samples.get(index).prompt());
 			text.put("answer" + index, samples.get(index).answer());
@@ -108,22 +139,44 @@ public class FeedbackWorkService {
 		var safeSamples = new ArrayList<AnswerSample>();
 		for (int index = 0; index < samples.size(); index++) {
 			safeSamples.add(new AnswerSample(samples.get(index).topic(), sanitized.get("prompt" + index),
-					sanitized.get("answer" + index), sanitized.get("expected" + index)));
+				sanitized.get("answer" + index), sanitized.get("expected" + index), samples.get(index).reviewKey()));
 		}
-		return new FeedbackInput(automatic.details().topics(), safeSamples);
+		var safeCriteria = new ArrayList<String>(criteria.size());
+		for (int index = 0; index < criteria.size(); index++) {
+			safeCriteria.add(sanitized.get("criterion" + index));
+		}
+		var score = writingWeights.isEmpty() ? null : new DraftScore(earned, possible, writingWeights);
+		return new FeedbackInput(automatic.details().topics(), safeSamples, safeCriteria, score);
 	}
 
 	@Transactional
-	public void complete(long attemptId, List<FeedbackNote> notes) {
+	public void complete(long attemptId, FeedbackAnalysis analysis, DraftScore draftScore) {
 		results.lockQueuedAnalysis(attemptId).ifPresent(row -> {
-			if (notes.isEmpty()) {
+			if (analysis.notes().isEmpty()) {
 				row.failAnalysis();
 			} else {
-				row.completeAnalysis(mapper.writeValueAsString(notes), Instant.now());
+				row.completeAnalysis(mapper.writeValueAsString(analysis.notes()), Instant.now());
+				if (draftScore != null && "pending_review".equals(row.getReviewStatus())) {
+					row.recordAiDraftScore(draftScore.combine(analysis.writingScores()));
+				}
 			}
 		});
 	}
 
-	public record FeedbackInput(List<Breakdown> topics, List<AnswerSample> samples) {
+	public record FeedbackInput(List<Breakdown> topics, List<AnswerSample> samples, List<String> writingCriteria,
+			DraftScore draftScore) {
+	}
+
+	record DraftScore(BigDecimal earned, BigDecimal possible, Map<String, BigDecimal> weights) {
+		BigDecimal combine(Map<String, BigDecimal> scores) {
+			if (!scores.keySet().containsAll(weights.keySet())) {
+				return null;
+			}
+			BigDecimal total = earned;
+			for (var entry : weights.entrySet()) {
+				total = total.add(entry.getValue().multiply(scores.get(entry.getKey())).movePointLeft(1));
+			}
+			return AutomaticGradingService.scoreOutOfTen(total, possible);
+		}
 	}
 }

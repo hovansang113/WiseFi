@@ -31,6 +31,20 @@ public interface AttemptResultRepository extends JpaRepository<AttemptResultEnti
 	@Query("select r from AttemptResultEntity r where r.attemptId = :attemptId and r.analysisStatus = 'queued'")
 	Optional<AttemptResultEntity> lockQueuedAnalysis(long attemptId);
 
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select r from AttemptResultEntity r where r.attemptId = :attemptId")
+	Optional<AttemptResultEntity> findByIdWithLock(long attemptId);
+
+	@Modifying
+	@Query("""
+			update AttemptResultEntity r set r.reviewStatus = 'sent', r.releasedAt = :now
+			where r.reviewStatus = 'approved' and r.teacherScore is not null and r.attemptId in (
+				select a.id from AttemptEntity a where a.assignmentId = :assignmentId
+					and a.status in ('submitted', 'timed_out')
+			)
+			""")
+	int releaseApprovedResults(long assignmentId, Instant now);
+
 	@Modifying
 	@Query("""
 			update AttemptResultEntity r

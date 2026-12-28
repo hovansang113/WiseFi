@@ -46,7 +46,7 @@ public class SecurityConfig {
 			}
 			var configuration = new CorsConfiguration();
 			configuration.setAllowedOrigins(List.of(origin));
-			configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH"));
+			configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
 			configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
 			configuration.setExposedHeaders(List.of("X-Listening-Plays-Remaining"));
 			cors.registerCorsConfiguration("/api/**", configuration);

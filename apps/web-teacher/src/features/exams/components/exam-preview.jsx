@@ -3,11 +3,12 @@ import { ExamContentField } from './exam-content-field.jsx'
 import { ExamListeningAudio } from './exam-listening-audio.jsx'
 import { ExamPracticeNotes } from './exam-practice-notes.jsx'
 import { ExamQuestion } from './exam-question.jsx'
+import { ExamWritingCriteria } from './exam-writing-criteria.jsx'
 import { EXAM_MODES } from '../exam-modes.js'
 
 const scoreFormatter = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
-export function ExamPreview({ draft, editing, dirty, action, onToggleEditing, onChange, onSave, onApprove, onSaveListening }) {
+export function ExamPreview({ draft, editing, dirty, action, onToggleEditing, onChange, onSave, onApprove, onSaveListening, writingLibrary }) {
   const { content, versionId, approvedAt, sourceName, listeningAudio } = draft
   const { layout, questions } = content
   const header = layout?.header
@@ -103,6 +104,10 @@ export function ExamPreview({ draft, editing, dirty, action, onToggleEditing, on
 
       <fieldset className="exam-stack" disabled={Boolean(action)}>
         {practice && <ExamPracticeNotes layout={layout} editing={editing} onChange={changeLayout} />}
+        {layout?.format === 'EXAM' && (
+          <ExamWritingCriteria criteria={layout.writingCriteria} library={writingLibrary}
+            onChange={editing ? (writingCriteria) => changeLayout({ writingCriteria }) : undefined} />
+        )}
         {Array.from(parts, ([part, groups]) => (
           <section className="exam-part" key={part}>
             <div className="exam-part-heading">

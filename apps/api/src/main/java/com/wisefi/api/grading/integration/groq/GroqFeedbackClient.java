@@ -1,7 +1,10 @@
 package com.wisefi.api.grading.integration.groq;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,15 +28,27 @@ public class GroqFeedbackClient {
 			Khi chủ điểm chỉ có số liệu, nhận xét theo số câu đúng, sai và gợi ý bài luyện. Đừng đoán lỗi cụ thể.
 			Câu bỏ trống chưa đủ căn cứ để nhận xét. Ví dụ không có đáp án mẫu là bài viết tự luận.
 			Với bài viết, góp ý về mức độ đáp ứng đề, mạch lạc, ngữ pháp và từ vựng theo các lỗi quan sát được.
-			Không đổi điểm, suy đoán danh tính hoặc chép lại bài làm. Đưa tối đa 6 nhận xét ngắn, ưu tiên phần cần cải thiện.
+			Không đổi kết quả các câu có đáp án, suy đoán danh tính hoặc chép lại bài làm.
+			Đưa tối đa 6 nhận xét ngắn, ưu tiên phần cần cải thiện.
+			Trong writingScores, chỉ chấm các câu có reviewKey. Trả đúng một điểm từ 0 đến 10 cho mỗi reviewKey.
+			Nếu writingCriteria có nội dung, với mỗi bài viết hãy chấm riêng từng tiêu chí từ 0 đến 10.
+			Trả điểm từng tiêu chí theo đúng thứ tự trong criterionScores. Không bỏ sót hoặc thêm tiêu chí.
+			Trường score là trung bình các điểm trong criterionScores. Nêu ngắn gọn tiêu chí đã đạt và cần cải thiện trong nhận xét bài viết.
+			Nếu writingCriteria rỗng, trả criterionScores rỗng và cho điểm theo mức đáp ứng đề, mạch lạc, ngữ pháp và từ vựng.
+			Nếu không có reviewKey, trả về writingScores rỗng. Tiêu chí chỉ dùng cho bài viết, không áp dụng cho câu có đáp án.
 			""";
 	private static final String SCHEMA = """
-			{"type":"object","additionalProperties":false,"required":["notes"],"properties":{
+			{"type":"object","additionalProperties":false,"required":["notes","writingScores"],"properties":{
 			  "notes":{"type":"array","minItems":1,"maxItems":6,"items":{
 			    "type":"object","additionalProperties":false,"required":["topicIndex","observation","recommendation"],
 			    "properties":{"topicIndex":{"type":"integer"},
 			      "observation":{"type":"string","maxLength":500,"description":"Nhận xét ngắn bằng tiếng Việt có dấu."},
 			      "recommendation":{"type":"string","maxLength":500,"description":"Một bài luyện cụ thể bằng tiếng Việt có dấu."}}
+			  }},
+			  "writingScores":{"type":"array","items":{
+			    "type":"object","additionalProperties":false,"required":["reviewKey","score","criterionScores"],
+			    "properties":{"reviewKey":{"type":"string"},"score":{"type":"number","minimum":0,"maximum":10},
+			      "criterionScores":{"type":"array","maxItems":8,"items":{"type":"number","minimum":0,"maximum":10}}}
 			  }}
 			}}
 			""";
@@ -58,6 +73,10 @@ public class GroqFeedbackClient {
 	}
 
 	public List<FeedbackNote> analyze(List<Breakdown> topics, List<AnswerSample> samples) {
+		return analyzeForReview(topics, samples, List.of()).notes();
+	}
+
+	public FeedbackAnalysis analyzeForReview(List<Breakdown> topics, List<AnswerSample> samples, List<String> writingCriteria) {
 		var evidence = new ArrayList<TopicEvidence>();
 		for (int index = 0; index < topics.size(); index++) {
 			var topic = topics.get(index);
@@ -75,7 +94,7 @@ public class GroqFeedbackClient {
 				"reasoning_effort", "low",
 				"messages", List.of(Map.of("role", "system", "content", INSTRUCTIONS),
 						Map.of("role", "user", "content", mapper.writeValueAsString(
-								Map.of("topics", evidence)))),
+								Map.of("topics", evidence, "writingCriteria", writingCriteria)))),
 				"response_format", Map.of("type", "json_schema", "json_schema",
 						Map.of("name", "student_feedback", "strict", true, "schema", schema)));
 		JsonNode response = client.post().uri("/chat/completions").contentType(MediaType.APPLICATION_JSON)
@@ -85,7 +104,8 @@ public class GroqFeedbackClient {
 		if (!"stop".equals(choice.path("finish_reason").asString("")) || content.isBlank()) {
 			throw new IllegalStateException("Groq did not complete the feedback");
 		}
-		var notes = mapper.readTree(content).path("notes");
+		var result = mapper.readTree(content);
+		var notes = result.path("notes");
 		if (!notes.isArray()) {
 			throw new IllegalStateException("Groq returned an invalid feedback format");
 		}
@@ -105,12 +125,61 @@ public class GroqFeedbackClient {
 		if (feedback.isEmpty() || feedback.size() > 6) {
 			throw new IllegalStateException("Feedback did not match the submitted evidence");
 		}
-		return List.copyOf(feedback);
+		var expectedKeys = new HashSet<String>();
+		for (var sample : samples) {
+			if (sample.reviewKey() != null) {
+				expectedKeys.add(sample.reviewKey());
+			}
+		}
+		var scores = new LinkedHashMap<String, BigDecimal>();
+		for (JsonNode item : result.path("writingScores")) {
+			String key = item.path("reviewKey").asString("");
+			if (expectedKeys.remove(key)) {
+				var score = readWritingScore(item, writingCriteria.size());
+				if (score != null) {
+					scores.put(key, score);
+				}
+			}
+		}
+		return new FeedbackAnalysis(List.copyOf(feedback), Map.copyOf(scores));
+	}
+
+	private static BigDecimal readWritingScore(JsonNode item, int criterionCount) {
+		if (criterionCount == 0) {
+			return validScore(item.path("score"));
+		}
+		var scores = item.path("criterionScores");
+		if (!scores.isArray() || scores.size() != criterionCount) {
+			return null;
+		}
+		BigDecimal total = BigDecimal.ZERO;
+		for (var value : scores) {
+			var score = validScore(value);
+			if (score == null) {
+				return null;
+			}
+			total = total.add(score);
+		}
+		return total.divide(BigDecimal.valueOf(criterionCount), 3, RoundingMode.HALF_UP);
+	}
+
+	private static BigDecimal validScore(JsonNode value) {
+		if (!value.isNumber()) {
+			return null;
+		}
+		var score = value.decimalValue();
+		return score.signum() >= 0 && score.compareTo(BigDecimal.TEN) <= 0 ? score : null;
 	}
 
 	private record TopicEvidence(int topicIndex, Breakdown results, List<AnswerSample> samples) {
 	}
 
-	public record AnswerSample(String topic, String prompt, String answer, String expectedAnswer) {
+	public record AnswerSample(String topic, String prompt, String answer, String expectedAnswer, String reviewKey) {
+		public AnswerSample(String topic, String prompt, String answer, String expectedAnswer) {
+			this(topic, prompt, answer, expectedAnswer, null);
+		}
+	}
+
+	public record FeedbackAnalysis(List<FeedbackNote> notes, Map<String, BigDecimal> writingScores) {
 	}
 }

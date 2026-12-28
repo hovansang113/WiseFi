@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.math.BigDecimal;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -20,6 +22,7 @@ import com.wisefi.api.auth.dto.request.RegisterRequest;
 import com.wisefi.api.auth.service.RegistrationService;
 import com.wisefi.api.grading.dto.AutomaticResult.FeedbackNote;
 import com.wisefi.api.grading.integration.groq.GroqFeedbackClient;
+import com.wisefi.api.grading.integration.groq.GroqFeedbackClient.FeedbackAnalysis;
 import com.wisefi.api.grading.service.GradingWorker;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -244,17 +249,24 @@ class ExamSubmissionIntegrationTests {
 	}
 
 	@Test
-	void publishesAutomaticResultsAndSharesAnonymizedFeedbackWithTheOwningTeacher() throws Exception {
+	void examResultsRemainPrivateUntilTheOwningTeacherApprovesAndPublishes() throws Exception {
 		var setup = seedExamAssignment("feedback", 1800);
 		var other = seedExamAssignment("otherfeedback", 1800);
+		transactions.executeWithoutResult(tx -> entityManager.createNativeQuery("""
+				UPDATE exam_versions SET exam_layout = :layout
+				WHERE id = (SELECT exam_version_id FROM assignments WHERE id = :assignmentId)
+				""").setParameter("layout", """
+				{"format":"EXAM","writingCriteria":["Use correct verb tenses.","Include an example."]}
+				""").setParameter("assignmentId", setup.assignmentId()).executeUpdate());
 		String student = "Bearer " + setup.studentToken();
 		String teacher = "Bearer " + setup.teacherToken();
 		String assignment = "/api/student/assignments/" + setup.assignmentId();
-		String teacherResults = "/api/teacher/classes/" + setup.classroomId() + "/assignments/"
-				+ setup.assignmentId() + "/results";
+		String teacherAssignment = "/api/teacher/classes/" + setup.classroomId() + "/assignments/" + setup.assignmentId();
+		String teacherResults = teacherAssignment + "/results";
 		when(feedback.isEnabled()).thenReturn(true);
-		when(feedback.analyze(anyList(), anyList())).thenReturn(
-				List.of(new FeedbackNote("Grammar", "Cần luyện ngữ pháp.", "Làm thêm bài chia động từ.")));
+		when(feedback.analyzeForReview(anyList(), anyList(), any())).thenReturn(new FeedbackAnalysis(
+				List.of(new FeedbackNote("Grammar", "Cần luyện ngữ pháp.", "Làm thêm bài chia động từ.")),
+				Map.of("item_1", new BigDecimal("9"))));
 
 		mvc.perform(post(assignment + "/attempt/start").header(HttpHeaders.AUTHORIZATION, student))
 				.andExpect(status().isOk())
@@ -268,33 +280,74 @@ class ExamSubmissionIntegrationTests {
 								{"answers":{"q1":"B","q2":"HS feedback student.feedback@wisefi.vn enjoy reading."}, "timedOut":false}
 								"""))
 				.andExpect(status().isOk());
+		long attemptId = attempts.findByAssignmentIdAndStudentId(setup.assignmentId(), setup.studentId())
+				.orElseThrow().getId();
+		String review = teacherAssignment + "/submissions/" + attemptId;
+		mvc.perform(get(assignment + "/submission").header(HttpHeaders.AUTHORIZATION, student))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.submissionState").value("submitted"))
+				.andExpect(jsonPath("$.teacherApproved").value(false))
+				.andExpect(jsonPath("$.automaticResult").doesNotExist())
+				.andExpect(jsonPath("$.correctAnswers").doesNotExist());
+		mvc.perform(get("/api/student/dashboard").header(HttpHeaders.AUTHORIZATION, student))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.recentAssignments[0].status").value("submitted"))
+				.andExpect(jsonPath("$.recentAssignments[0].score").doesNotExist());
+		mvc.perform(post(review + "/release").header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isConflict());
+
+		gradingWorker.processPending();
+		verify(feedback).analyzeForReview(anyList(), argThat(samples -> samples.size() == 2
+				&& samples.stream().anyMatch(sample -> "[ẩn] [ẩn] enjoy reading.".equals(sample.answer()))
+				&& samples.stream().anyMatch(sample -> "Opt B".equals(sample.answer())
+						&& "Opt A".equals(sample.expectedAnswer()))),
+				eq(List.of("Use correct verb tenses.", "Include an example.")));
+
+		mvc.perform(get(review).header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.reviewStatus").value("pending_review"))
+				.andExpect(jsonPath("$.writingCriteria[0]").value("Use correct verb tenses."))
+				.andExpect(jsonPath("$.aiDraftScore").value(6.0))
+				.andExpect(jsonPath("$.answers[0].expectedAnswer").value("Opt A"))
+				.andExpect(jsonPath("$.answers[1].expectedAnswer").value(""));
+		mvc.perform(put(review + "/approval").header(HttpHeaders.AUTHORIZATION, "Bearer " + other.teacherToken())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"score\":9}"))
+				.andExpect(status().isNotFound());
+		mvc.perform(put(review + "/approval").header(HttpHeaders.AUTHORIZATION, teacher)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"score\":11}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(put(review + "/approval").header(HttpHeaders.AUTHORIZATION, teacher)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"score\":7.5}"))
+				.andExpect(status().isOk());
+		mvc.perform(get(assignment + "/submission").header(HttpHeaders.AUTHORIZATION, student))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.publishedScore").doesNotExist())
+				.andExpect(jsonPath("$.automaticResult").doesNotExist())
+				.andExpect(jsonPath("$.correctAnswers").doesNotExist());
+		mvc.perform(post(teacherAssignment + "/submissions/release").header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.releasedCount").value(1));
+		mvc.perform(post(review + "/release").header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk());
 		mvc.perform(get(assignment + "/submission").header(HttpHeaders.AUTHORIZATION, student))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.submissionState").value("results_available"))
-				.andExpect(jsonPath("$.teacherApproved").value(false))
-				.andExpect(jsonPath("$.automaticResult.score").value(0))
-				.andExpect(jsonPath("$.automaticResult.correctCount").value(0))
-				.andExpect(jsonPath("$.automaticResult.incorrectCount").value(1))
-				.andExpect(jsonPath("$.automaticResult.details.reviewCount").value(1))
-				.andExpect(jsonPath("$.automaticResult.details.items.q1.status").value("incorrect"))
+				.andExpect(jsonPath("$.teacherApproved").value(true))
+				.andExpect(jsonPath("$.publishedScore").value(7.5))
+				.andExpect(jsonPath("$.automaticResult.score").doesNotExist())
 				.andExpect(jsonPath("$.correctAnswers.q1").value("A"))
 				.andExpect(jsonPath("$.correctAnswers.q2").doesNotExist())
-				.andExpect(jsonPath("$.automaticResult.analysisStatus").value("queued"));
-
-		gradingWorker.processPending();
-		verify(feedback).analyze(anyList(), argThat(samples -> samples.size() == 2
-				&& samples.stream().anyMatch(sample -> "[ẩn] [ẩn] enjoy reading.".equals(sample.answer()))
-				&& samples.stream().anyMatch(sample -> "Opt B".equals(sample.answer())
-						&& "Opt A".equals(sample.expectedAnswer()))));
-
-		mvc.perform(get(assignment + "/submission").header(HttpHeaders.AUTHORIZATION, student))
-				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.automaticResult.analysisStatus").value("ready"))
 				.andExpect(jsonPath("$.automaticResult.feedback[0].topic").value("Grammar"));
+		mvc.perform(get("/api/student/dashboard").header(HttpHeaders.AUTHORIZATION, student))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.recentAssignments[0].status").value("results_available"))
+				.andExpect(jsonPath("$.recentAssignments[0].score").value(7.5));
 		mvc.perform(get(teacherResults).header(HttpHeaders.AUTHORIZATION, teacher))
 				.andExpect(status().isOk())
 				.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
 				.andExpect(jsonPath("$[0].studentName").value("HS feedback"))
+				.andExpect(jsonPath("$[0].publishedScore").value(7.5))
 				.andExpect(jsonPath("$[0].automaticResult.details.topics[0].incorrect").value(1))
 				.andExpect(jsonPath("$[0].automaticResult.feedback[0].recommendation").value("Làm thêm bài chia động từ."));
 		mvc.perform(get(teacherResults).header(HttpHeaders.AUTHORIZATION, "Bearer " + other.teacherToken()))
@@ -303,6 +356,25 @@ class ExamSubmissionIntegrationTests {
 				.andExpect(status().isForbidden());
 		mvc.perform(get(assignment + "/submission").header(HttpHeaders.AUTHORIZATION, "Bearer " + other.studentToken()))
 				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void practiceShowsScoreAndAnswerKeyImmediatelyWithoutTeacherReview() throws Exception {
+		var setup = seedAssignment("practice", "practice", null);
+		String student = "Bearer " + setup.studentToken();
+		String assignment = "/api/student/assignments/" + setup.assignmentId();
+		mvc.perform(post(assignment + "/attempt/submit").header(HttpHeaders.AUTHORIZATION, student)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"answers":{"q1":"A","q2":"I enjoy reading books every weekend."},"timedOut":false}
+						"""))
+				.andExpect(status().isOk());
+		mvc.perform(get(assignment + "/submission").header(HttpHeaders.AUTHORIZATION, student))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.submissionState").value("results_available"))
+				.andExpect(jsonPath("$.teacherApproved").value(false))
+				.andExpect(jsonPath("$.automaticResult.score").value(10))
+				.andExpect(jsonPath("$.correctAnswers.q1").value("A"));
 	}
 
 	@Test
@@ -340,11 +412,8 @@ class ExamSubmissionIntegrationTests {
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.autoSubmitted").value(true))
-				.andExpect(jsonPath("$.automaticResult.correctCount").value(1))
-				.andExpect(jsonPath("$.automaticResult.blankCount").value(1))
-				.andExpect(jsonPath("$.correctAnswers.q1").value("A"))
-				.andExpect(jsonPath("$.correctAnswers.q2").doesNotExist())
-				.andExpect(jsonPath("$.automaticResult.score").value(10));
+				.andExpect(jsonPath("$.automaticResult").doesNotExist())
+				.andExpect(jsonPath("$.correctAnswers").doesNotExist());
 
 		// Confirming after auto-finalization succeeds idempotently and preserves cutoff timestamp
 		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/submit")
@@ -493,6 +562,10 @@ class ExamSubmissionIntegrationTests {
 	}
 
 	private SeededSetup seedExamAssignment(String tag, int durationSeconds) throws Exception {
+		return seedAssignment(tag, "exam", durationSeconds);
+	}
+
+	private SeededSetup seedAssignment(String tag, String mode, Integer durationSeconds) throws Exception {
 		var teacher = registration.register(new RegisterRequest("GV " + tag, "teacher." + tag + "@wisefi.vn", PASSWORD));
 		var student = registration.register(new RegisterRequest("HS " + tag, "student." + tag + "@wisefi.vn", PASSWORD));
 
@@ -536,10 +609,11 @@ class ExamSubmissionIntegrationTests {
 			Number versionId = (Number) entityManager.createNativeQuery("SELECT MAX(id) FROM exam_versions").getSingleResult();
 			entityManager.createNativeQuery(
 							"INSERT INTO assignments (classroom_id, exam_version_id, assigned_by, mode, duration_seconds) " +
-									"VALUES (:classId, :versionId, :teacherId, 'exam', :duration)")
+									"VALUES (:classId, :versionId, :teacherId, :mode, :duration)")
 					.setParameter("classId", classroomId.longValue())
 					.setParameter("versionId", versionId.longValue())
 					.setParameter("teacherId", teacher.id())
+					.setParameter("mode", mode)
 					.setParameter("duration", durationSeconds)
 					.executeUpdate();
 			return ((Number) entityManager.createNativeQuery("SELECT MAX(id) FROM assignments").getSingleResult()).longValue();

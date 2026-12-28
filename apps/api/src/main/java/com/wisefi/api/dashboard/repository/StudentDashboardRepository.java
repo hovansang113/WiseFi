@@ -90,13 +90,14 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 				att.id as attemptId,
 				att.status as attemptStatus,
 				res.gradingStatus as gradingStatus,
-				res.score as score
+				coalesce(res.teacherScore, res.score) as score
 			from AssignmentEntity a
 			join ClassroomEntity c on c.id = a.classroomId
 			join ClassroomMemberEntity m on m.id.classroomId = c.id and m.id.studentId = :studentId
 			join ExamVersionEntity v on v.id = a.examVersionId
 			left join AttemptEntity att on att.assignmentId = a.id and att.studentId = :studentId
 			left join AttemptResultEntity res on res.attemptId = att.id
+				and (a.mode <> 'exam' or res.reviewStatus = 'sent')
 			where c.archivedAt is null
 			order by a.assignedAt desc, a.id desc
 			""")
@@ -116,13 +117,14 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 				att.id as attemptId,
 				att.status as attemptStatus,
 				res.gradingStatus as gradingStatus,
-				res.score as score
+				coalesce(res.teacherScore, res.score) as score
 			from AssignmentEntity a
 			join ClassroomEntity c on c.id = a.classroomId
 			join ClassroomMemberEntity m on m.id.classroomId = c.id and m.id.studentId = :studentId
 			join ExamVersionEntity v on v.id = a.examVersionId
 			left join AttemptEntity att on att.assignmentId = a.id and att.studentId = :studentId
 			left join AttemptResultEntity res on res.attemptId = att.id
+				and (a.mode <> 'exam' or res.reviewStatus = 'sent')
 			where a.classroomId = :classroomId
 				and c.archivedAt is null
 			order by a.assignedAt desc, a.id desc

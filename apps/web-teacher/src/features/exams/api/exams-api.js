@@ -32,7 +32,11 @@ export const examsApi = {
   list: (page, signal) => teacherRequest(`${EXAMS_PATH}?page=${page}`, { signal }),
   get: (id) => teacherRequest(`${EXAMS_PATH}/versions/${id}`),
   save({ versionId, content, prompt, sourceName }) {
-    const body = { content, prompt, sourceName }
+    const layout = content.layout
+    const savedContent = layout?.writingCriteria
+      ? { ...content, layout: { ...layout, writingCriteria: layout.writingCriteria.map((criterion) => criterion.trim()).filter(Boolean) } }
+      : content
+    const body = { content: savedContent, prompt, sourceName }
     return versionId
       ? teacherRequest(`${EXAMS_PATH}/versions/${versionId}`, json('PUT', body))
       : teacherRequest(EXAMS_PATH, json('POST', body))

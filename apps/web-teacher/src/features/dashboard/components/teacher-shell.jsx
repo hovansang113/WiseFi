@@ -79,6 +79,9 @@ export function TeacherShell({
       const classroom = selectedClass || classes.find((item) => !item.archived) || classes[0]
       if (classroom) navigate(`/classes/${classroom.id}?tab=grading`)
     }
+    if (itemId === 'rubrics' && activeNav !== 'rubrics') {
+      navigate('/writing-criteria')
+    }
     if (itemId === 'reports') {
       const classroom = selectedClass || classes.find((item) => !item.archived) || classes[0]
       navigate(classroom ? `/classes/${classroom.id}?tab=progress` : '/dashboard')
@@ -155,6 +158,7 @@ export function TeacherShell({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => handleNavClick(item.id)}
                   className={cn(
                     'flex w-full cursor-pointer items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-left text-[13px] transition-colors',

@@ -69,6 +69,7 @@ public class AutomaticGradingService {
 		var totals = new Tally();
 		BigDecimal earned = BigDecimal.ZERO;
 		BigDecimal possible = BigDecimal.ZERO;
+		BigDecimal examPossible = BigDecimal.ZERO;
 		int number = 0;
 		for (JsonNode question : questions) {
 			number++;
@@ -82,7 +83,8 @@ public class AutomaticGradingService {
 			boolean scorable = !essay && !expected.isBlank();
 			String status = submitted.isBlank() ? BLANK : !scorable ? REVIEW
 					: matches(submitted, expected, choice) ? CORRECT : INCORRECT;
-			BigDecimal points = question.path("points").isNumber() ? question.path("points").decimalValue() : BigDecimal.ONE;
+			BigDecimal points = questionPoints(question);
+			examPossible = examPossible.add(points);
 			if (scorable) {
 				possible = possible.add(points);
 				if (CORRECT.equals(status)) {
@@ -96,6 +98,7 @@ public class AutomaticGradingService {
 		}
 
 		if (items.isEmpty()) {
+			examPossible = BigDecimal.ONE;
 			var draft = drafts.findByStudentIdAndAssignmentId(attempt.getStudentId(), attempt.getAssignmentId());
 			String status = draft.filter(value -> !value.getContent().isBlank()).isPresent() ? REVIEW : BLANK;
 			items.put("writing", new ItemResult(status, "Viết"));
@@ -108,8 +111,23 @@ public class AutomaticGradingService {
 				: earned.multiply(BigDecimal.TEN).divide(possible, 3, RoundingMode.HALF_UP);
 		var details = new ScoreDetails(1, totals.review, possible, breakdowns(sections), breakdowns(topics), items);
 		boolean hasEvidence = totals.correct + totals.incorrect + totals.review > 0;
-		results.save(new AttemptResultEntity(attempt.getId(), score, totals.correct, totals.incorrect, totals.blank,
-				mapper.writeValueAsString(details), Instant.now(), hasEvidence));
+		Instant now = Instant.now();
+		var result = new AttemptResultEntity(attempt.getId(), score, totals.correct, totals.incorrect, totals.blank,
+				mapper.writeValueAsString(details), now, hasEvidence);
+		if ("exam".equals(assignment.getMode())) {
+			result.prepareForReview(totals.review == 0 ? scoreOutOfTen(earned, examPossible) : null);
+		} else {
+			result.release(now);
+		}
+		results.save(result);
+	}
+
+	static BigDecimal questionPoints(JsonNode question) {
+		return question.path("points").isNumber() ? question.path("points").decimalValue() : BigDecimal.ONE;
+	}
+
+	static BigDecimal scoreOutOfTen(BigDecimal earned, BigDecimal possible) {
+		return possible.signum() <= 0 ? null : earned.multiply(BigDecimal.TEN).divide(possible, 3, RoundingMode.HALF_UP);
 	}
 
 	@Transactional

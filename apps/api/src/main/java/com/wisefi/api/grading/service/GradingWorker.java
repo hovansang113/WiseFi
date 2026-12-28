@@ -7,6 +7,7 @@ import java.util.Map;
 
 import com.wisefi.api.attempt.repository.AttemptResultRepository;
 import com.wisefi.api.grading.integration.groq.GroqFeedbackClient;
+import com.wisefi.api.grading.integration.groq.GroqFeedbackClient.FeedbackAnalysis;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -52,7 +53,8 @@ public class GradingWorker {
 			try {
 				var input = feedback.load(attemptId);
 				if (input != null) {
-					feedback.complete(attemptId, client.analyze(input.topics(), input.samples()));
+					feedback.complete(attemptId, client.analyzeForReview(input.topics(), input.samples(), input.writingCriteria()),
+							input.draftScore());
 				}
 				retries.remove(attemptId);
 			} catch (RuntimeException failure) {
@@ -62,7 +64,7 @@ public class GradingWorker {
 					retries.put(attemptId, new Retry(failures, Instant.now().plusSeconds(15L * failures)));
 				} else {
 					retries.remove(attemptId);
-					feedback.complete(attemptId, List.of());
+					feedback.complete(attemptId, new FeedbackAnalysis(List.of(), Map.of()), null);
 				}
 			}
 		}
