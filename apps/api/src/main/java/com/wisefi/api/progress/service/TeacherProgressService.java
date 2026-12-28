@@ -173,7 +173,8 @@ public class TeacherProgressService {
 
 		List<StudentProgressItem> allStudents = new ArrayList<>();
 		for (StudentAttemptRow row : rosterRows) {
-			allStudents.add(toStudentProgressItem(row, previousEffectiveScores, practiceByStudent.get(row.studentId())));
+			allStudents.add(toStudentProgressItem(
+					row, selectedRow.mode(), previousEffectiveScores, practiceByStudent.get(row.studentId())));
 		}
 
 		int strugglingCount = (int) allStudents.stream()
@@ -206,6 +207,7 @@ public class TeacherProgressService {
 
 	private StudentProgressItem toStudentProgressItem(
 			StudentAttemptRow row,
+			String assignmentMode,
 			Map<Long, BigDecimal> previousEffectiveScores,
 			PracticeSummary practice) {
 		AttemptResultEntity result = row.result();
@@ -249,8 +251,11 @@ public class TeacherProgressService {
 			}
 		}
 
-		boolean resultAvailable = result != null
-				&& ("sent".equals(result.getReviewStatus()) || automatic != null);
+		boolean isSubmitted = "submitted".equals(row.attemptStatus()) || "timed_out".equals(row.attemptStatus());
+		boolean isExam = "exam".equals(assignmentMode);
+		boolean resultAvailable = isSubmitted && result != null && (isExam
+				? "sent".equals(result.getReviewStatus())
+				: "ready".equals(result.getGradingStatus()) || "sent".equals(result.getReviewStatus()));
 		String viewedStatus = !resultAvailable
 				? "not_available"
 				: result.getResultsViewedAt() != null ? "viewed" : "not_yet";

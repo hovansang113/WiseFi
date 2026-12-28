@@ -23,6 +23,7 @@ import com.wisefi.api.progress.repository.TeacherProgressRepository.TopicPractic
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -101,7 +102,7 @@ class TeacherProgressServiceTests {
 		assertEquals(1, practiced.completedWeakTopicCount());
 		assertEquals(3, practiced.selfPracticeCorrectCount());
 		assertEquals(6, practiced.selfPracticeTotalCount());
-		assertEquals("not_yet", practiced.viewedStatus());
+		assertEquals("not_available", practiced.viewedStatus());
 		assertFalse(practiced.needsSupport());
 
 		StudentProgressItem notSubmitted = byStudent.get(8L);
@@ -220,6 +221,47 @@ class TeacherProgressServiceTests {
 		var invalidSort = assertThrows(ResponseStatusException.class,
 				() -> service.getClassProgress(TEACHER_ID, CLASS_ID, null, "all", "unknown"));
 		assertEquals(HttpStatus.BAD_REQUEST, invalidSort.getStatusCode());
+	}
+
+	@Test
+	void viewedStatusMatchesStudentVisibilityForExamAndPractice() {
+		when(repository.findClassroomForTeacher(TEACHER_ID, CLASS_ID))
+				.thenReturn(Optional.of(new ClassroomRow(CLASS_ID, "ENG-10A · English 10A", 3)));
+		when(repository.findAssignmentsForClass(TEACHER_ID, CLASS_ID))
+				.thenReturn(List.of(
+						assignment(ASSIGNMENT_ID, "Unit 4 Exam", "exam", ASSIGNED_AT, 3, 2, 2, 8.0),
+						assignment(502L, "Practice 1", "practice", ASSIGNED_AT, 1, 0, 0, 8.5)));
+
+		AttemptResultEntity examPending = readyResult(9001L, "8.0", 8, 2, 0, itemResults());
+		ReflectionTestUtils.setField(examPending, "reviewStatus", "pending_review");
+
+		AttemptResultEntity examSentUnviewed = readyResult(9002L, "8.5", 8, 2, 0, itemResults());
+		ReflectionTestUtils.setField(examSentUnviewed, "reviewStatus", "sent");
+
+		AttemptResultEntity examSentViewed = readyResult(9003L, "9.0", 9, 1, 0, itemResults());
+		ReflectionTestUtils.setField(examSentViewed, "reviewStatus", "sent");
+		ReflectionTestUtils.setField(examSentViewed, "resultsViewedAt", Instant.parse("2026-12-20T10:00:00Z"));
+
+		when(repository.findRosterAttemptsForAssignment(CLASS_ID, ASSIGNMENT_ID)).thenReturn(List.of(
+				new StudentAttemptRow(7L, "Pending", 9001L, "submitted", SUBMITTED_AT, examPending),
+				new StudentAttemptRow(8L, "Sent Unviewed", 9002L, "submitted", SUBMITTED_AT, examSentUnviewed),
+				new StudentAttemptRow(9L, "Sent Viewed", 9003L, "submitted", SUBMITTED_AT, examSentViewed)));
+		when(repository.findSelfPracticeStatsByAssignment(ASSIGNMENT_ID)).thenReturn(List.of());
+
+		var examResponse = service.getClassProgress(TEACHER_ID, CLASS_ID, ASSIGNMENT_ID, "all", "default").orElseThrow();
+		Map<Long, StudentProgressItem> examByStudent = examResponse.students().stream()
+				.collect(Collectors.toMap(StudentProgressItem::studentId, Function.identity()));
+		assertEquals("not_available", examByStudent.get(7L).viewedStatus());
+		assertEquals("not_yet", examByStudent.get(8L).viewedStatus());
+		assertEquals("viewed", examByStudent.get(9L).viewedStatus());
+
+		AttemptResultEntity practiceReady = readyResult(9004L, "8.5", 8, 2, 0, itemResults());
+		when(repository.findRosterAttemptsForAssignment(CLASS_ID, 502L)).thenReturn(List.of(
+				new StudentAttemptRow(7L, "Practice Ready", 9004L, "submitted", SUBMITTED_AT, practiceReady)));
+		when(repository.findSelfPracticeStatsByAssignment(502L)).thenReturn(List.of());
+
+		var practiceResponse = service.getClassProgress(TEACHER_ID, CLASS_ID, 502L, "all", "default").orElseThrow();
+		assertEquals("not_yet", practiceResponse.students().getFirst().viewedStatus());
 	}
 
 	private static AssignmentScoreRow assignment(
