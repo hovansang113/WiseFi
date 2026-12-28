@@ -79,6 +79,10 @@ export function TeacherShell({
       const classroom = selectedClass || classes.find((item) => !item.archived) || classes[0]
       if (classroom) navigate(`/classes/${classroom.id}?tab=grading`)
     }
+    if (itemId === 'reports') {
+      const classroom = selectedClass || classes.find((item) => !item.archived) || classes[0]
+      navigate(classroom ? `/classes/${classroom.id}?tab=progress` : '/dashboard')
+    }
   }
 
   return (
