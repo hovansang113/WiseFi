@@ -3,6 +3,7 @@ import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
 import { SubmissionsOverviewTab } from '../../submissions/components/submissions-overview-tab.jsx'
 import { AssignmentResults } from '../../submissions/components/assignment-results.jsx'
+import { ClassProgressTab } from '../../progress/components/class-progress-tab.jsx'
 
 const CLASS_TABS = [
   { id: 'assignments', label: 'Bài thi & Bài tập' },
@@ -170,14 +171,27 @@ export function ClassDetailPage({
             )}
           </div>
           <p className="text-[14px] leading-[21px] text-[var(--color-text-secondary)]">
-            {classroom.studentCount} học sinh · Quản lý bài thi và bài tập của lớp
+            {classroom.studentCount} học sinh ·{' '}
+            {activeTab === 'progress' ? 'Tiến độ học viên' : 'Quản lý bài thi và bài tập của lớp'}
           </p>
         </div>
 
-        <WiseFiButton variant="primary" className="shrink-0 self-start sm:self-auto"
-          disabled={classroom.archived} onClick={onOpenExam}>
-          + Tạo đề
-        </WiseFiButton>
+        {activeTab === 'progress' ? (
+          <WiseFiButton
+            variant="primary"
+            aria-disabled="true"
+            title="Tính năng thuộc US-19: Xuất bảng điểm & Báo cáo"
+            className="shrink-0 cursor-not-allowed self-start sm:self-auto"
+            onClick={(event) => event.preventDefault()}
+          >
+            ⬇ Xuất bảng điểm (CSV / PDF)
+          </WiseFiButton>
+        ) : (
+          <WiseFiButton variant="primary" className="shrink-0 self-start sm:self-auto"
+            disabled={classroom.archived} onClick={onOpenExam}>
+            + Tạo đề
+          </WiseFiButton>
+        )}
       </section>
 
       <div
@@ -207,7 +221,7 @@ export function ClassDetailPage({
         })}
       </div>
 
-      {activeTab !== 'submissions' && (
+      {activeTab !== 'submissions' && activeTab !== 'progress' && (
         <div className="flex items-center justify-between">
           <h2 className="text-[18px] font-semibold leading-[26px] text-[var(--color-text-primary)]">
             {CLASS_TABS.find((t) => t.id === activeTab)?.label}
@@ -223,6 +237,8 @@ export function ClassDetailPage({
           classId={classroom.id}
           onOpenAssignmentSubmissions={onOpenAssignmentSubmissions}
         />
+      ) : activeTab === 'progress' ? (
+        <ClassProgressTab classId={classroom.id} />
       ) : activeTab === 'info' ? (
         <div className="flex flex-col gap-4">
           <section className="grid gap-4 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:grid-cols-[minmax(0,1fr)_190px]">

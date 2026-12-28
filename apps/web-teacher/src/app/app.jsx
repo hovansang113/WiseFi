@@ -141,9 +141,11 @@ function TeacherClassDetailRoute({
       activeNav={
         activeNav !== 'dashboard'
           ? activeNav
-          : ['submissions', 'grading', 'progress'].includes(activeTab)
-            ? activeTab
-            : 'dashboard'
+          : activeTab === 'progress'
+            ? 'reports'
+            : ['submissions', 'grading'].includes(activeTab)
+              ? activeTab
+              : 'dashboard'
       }
       breadcrumb={
         <>
@@ -155,7 +157,7 @@ function TeacherClassDetailRoute({
             Lớp học
           </button>
           <span className="text-[#cbd5e1]">/</span>
-          {initialTab === 'submissions' ? (
+          {activeTab === 'progress' || initialTab === 'submissions' ? (
             <>
               <button
                 type="button"
@@ -166,7 +168,7 @@ function TeacherClassDetailRoute({
               </button>
               <span className="text-[#cbd5e1]">/</span>
               <span className="font-semibold text-[var(--color-text-primary)]">
-                Bài nộp &amp; Giám sát
+                {activeTab === 'progress' ? 'Tiến độ học viên' : 'Bài nộp & Giám sát'}
               </span>
             </>
           ) : (

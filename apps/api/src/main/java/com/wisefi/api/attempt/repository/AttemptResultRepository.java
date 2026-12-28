@@ -1,8 +1,8 @@
 package com.wisefi.api.attempt.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.time.Instant;
 
 import com.wisefi.api.attempt.entity.AttemptResultEntity;
 import jakarta.persistence.LockModeType;
@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface AttemptResultRepository extends JpaRepository<AttemptResultEntity, Long> {
 	@Query("""
@@ -43,4 +44,12 @@ public interface AttemptResultRepository extends JpaRepository<AttemptResultEnti
 			)
 			""")
 	int releaseApprovedResults(long assignmentId, Instant now);
+
+	@Modifying
+	@Query("""
+			update AttemptResultEntity r
+			set r.resultsViewedAt = :viewedAt
+			where r.attemptId = :attemptId and r.resultsViewedAt is null
+			""")
+	int markResultsViewedIfUnset(@Param("attemptId") long attemptId, @Param("viewedAt") Instant viewedAt);
 }

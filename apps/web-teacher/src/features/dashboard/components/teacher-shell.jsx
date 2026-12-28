@@ -82,6 +82,10 @@ export function TeacherShell({
     if (itemId === 'rubrics' && activeNav !== 'rubrics') {
       navigate('/writing-criteria')
     }
+    if (itemId === 'reports') {
+      const classroom = selectedClass || classes.find((item) => !item.archived) || classes[0]
+      navigate(classroom ? `/classes/${classroom.id}?tab=progress` : '/dashboard')
+    }
   }
 
   return (

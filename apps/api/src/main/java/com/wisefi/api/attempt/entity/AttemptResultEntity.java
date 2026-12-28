@@ -66,6 +66,9 @@ public class AttemptResultEntity {
 	@Column(name = "released_at")
 	private Instant releasedAt;
 
+	@Column(name = "results_viewed_at")
+	private Instant resultsViewedAt;
+
 	protected AttemptResultEntity() {
 	}
 
@@ -183,5 +186,9 @@ public class AttemptResultEntity {
 
 	public Instant getReleasedAt() {
 		return releasedAt;
+	}
+
+	public Instant getResultsViewedAt() {
+		return resultsViewedAt;
 	}
 }
