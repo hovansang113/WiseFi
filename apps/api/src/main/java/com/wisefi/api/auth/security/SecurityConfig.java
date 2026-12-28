@@ -4,8 +4,10 @@ import java.util.List;
 import java.util.Locale;
 
 import com.wisefi.api.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
@@ -18,6 +20,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -32,8 +36,23 @@ public class SecurityConfig {
 	}
 
 	@Bean
-	SecurityFilterChain apiSecurity(HttpSecurity http) throws Exception {
+	SecurityFilterChain apiSecurity(HttpSecurity http,
+			@Value("${wisefi.web.allowed-origin:}") String allowedOrigin) throws Exception {
+		var cors = new UrlBasedCorsConfigurationSource();
+		String origin = allowedOrigin.strip().replaceAll("/+$", "");
+		if (!origin.isEmpty()) {
+			if (origin.contains("*")) {
+				throw new IllegalArgumentException("WISEFI_WEB_ORIGIN must be a specific web origin.");
+			}
+			var configuration = new CorsConfiguration();
+			configuration.setAllowedOrigins(List.of(origin));
+			configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH"));
+			configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
+			configuration.setExposedHeaders(List.of("X-Listening-Plays-Remaining"));
+			cors.registerCorsConfiguration("/api/**", configuration);
+		}
 		return http
+				.cors(config -> config.configurationSource(cors))
 				// API credentials are supplied exclusively through the Authorization header.
 				.csrf(AbstractHttpConfigurer::disable)
 				.logout(AbstractHttpConfigurer::disable)

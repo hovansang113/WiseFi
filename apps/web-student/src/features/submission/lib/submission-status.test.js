@@ -20,6 +20,7 @@ test('AC1 & AC2: manual submission displays Successfully Submitted, Waiting for 
     aiScore: 7.9,
     correctCount: 14,
     publishedItemResults: { q1: { draft: 'LEAK' } },
+    correctAnswers: { q1: 'A' },
   })
 
   assert.equal(vm.submissionState, 'submitted')
@@ -29,6 +30,7 @@ test('AC1 & AC2: manual submission displays Successfully Submitted, Waiting for 
   assert.equal(vm.publishedScore, null)
   assert.equal(vm.correctCount, null)
   assert.equal(vm.publishedItemResults, null)
+  assert.equal(vm.correctAnswers, undefined)
   assert.equal(JSON.stringify(vm).includes('7.9'), false)
   assert.equal(JSON.stringify(vm).includes('LEAK'), false)
 })
@@ -96,6 +98,7 @@ test('automatic scoring appears immediately and keeps the auto-submit timestamp'
     autoSubmitted: true,
     cutoffAt: '2026-12-24T05:00:00Z',
     automaticResult,
+    correctAnswers: { q1: 'A' },
   })
 
   assert.equal(vm.submissionState, 'results_available')
@@ -104,4 +107,5 @@ test('automatic scoring appears immediately and keeps the auto-submit timestamp'
   assert.equal(vm.cutoffAt, '2026-12-24T05:00:00Z')
   assert.equal(vm.gradedAt, automaticResult.gradedAt)
   assert.deepEqual(vm.automaticResult, automaticResult)
+  assert.deepEqual(vm.correctAnswers, { q1: 'A' })
 })

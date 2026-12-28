@@ -3,6 +3,7 @@ package com.wisefi.api.submission.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -61,6 +62,7 @@ public class StudentSubmissionService {
 		var automatic = gradeReady ? automaticResultView.read(row.score(), row.correctCount(), row.incorrectCount(),
 				row.blankCount(), row.gradedAt(), row.itemResultsJson(), row.analysisStatus(), row.topicAnalysisJson()) : null;
 		boolean teacherApproved = gradeReady && automatic == null;
+		var correctAnswers = gradeReady ? readCorrectAnswers(row) : Map.<String, String>of();
 
 		String classroomCode = extractCode(row.classroomRawName(), row.classroomId());
 		String classroomName = extractDisplayName(row.classroomRawName());
@@ -81,6 +83,7 @@ public class StudentSubmissionService {
 					null,
 					false,
 					false,
+					null,
 					null,
 					null,
 					null,
@@ -124,7 +127,8 @@ public class StudentSubmissionService {
 					null,
 					null,
 					null,
-					automatic
+					automatic,
+					correctAnswers
 			);
 		}
 
@@ -156,8 +160,34 @@ public class StudentSubmissionService {
 				row.blankCount(),
 				parseJsonMap(row.itemResultsJson()),
 				parseJsonList(row.topicAnalysisJson()),
-				null
+				null,
+				correctAnswers
 		);
+	}
+
+	private Map<String, String> readCorrectAnswers(SubmissionRow row) {
+		if (row.answerKeyJson() == null || row.questionsJson() == null) {
+			return Map.of();
+		}
+		try {
+			var key = mapper.readTree(row.answerKeyJson());
+			var questions = mapper.readTree(row.questionsJson());
+			if (!key.isObject() || !questions.isArray()) {
+				return Map.of();
+			}
+			var answers = new LinkedHashMap<String, String>();
+			for (var question : questions) {
+				String id = question.path("id").asString("");
+				var answer = key.path(id);
+				if (!id.isBlank() && answer.isString() && !answer.asString().isBlank()
+						&& !"ESSAY".equalsIgnoreCase(question.path("type").asString(""))) {
+					answers.put(id, answer.asString());
+				}
+			}
+			return answers;
+		} catch (JacksonException ignored) {
+			return Map.of();
+		}
 	}
 
 	private Map<String, Object> parseJsonMap(String json) {

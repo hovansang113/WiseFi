@@ -40,7 +40,10 @@ public class StudentSubmissionRepository {
 				       res.item_results AS item_results_json,
 				       res.topic_analysis AS topic_analysis_json,
 				       res.analysis_status AS analysis_status,
-				       res.graded_at AS graded_at
+				       res.graded_at AS graded_at,
+				       v.questions AS questions_json,
+				       CASE WHEN att.status IN ('submitted', 'timed_out') AND res.grading_status = 'ready'
+				            THEN v.answer_key END AS answer_key_json
 				FROM assignments a
 				JOIN classrooms c ON c.id = a.classroom_id
 				JOIN classroom_members m ON m.classroom_id = c.id AND m.student_id = ?
@@ -84,7 +87,9 @@ public class StudentSubmissionRepository {
 				rs.getString("item_results_json"),
 				rs.getString("topic_analysis_json"),
 				rs.getString("analysis_status"),
-				toInstant(rs.getTimestamp("graded_at"))
+				toInstant(rs.getTimestamp("graded_at")),
+				rs.getString("questions_json"),
+				rs.getString("answer_key_json")
 		);
 	}
 
@@ -112,7 +117,9 @@ public class StudentSubmissionRepository {
 			String itemResultsJson,
 			String topicAnalysisJson,
 			String analysisStatus,
-			Instant gradedAt
+			Instant gradedAt,
+			String questionsJson,
+			String answerKeyJson
 	) {
 	}
 }

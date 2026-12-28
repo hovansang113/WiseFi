@@ -2,6 +2,7 @@ package com.wisefi.api.submission.service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
@@ -22,6 +23,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class StudentSubmissionServiceTests {
+	private static final String QUESTIONS = """
+			[{"id":"q1","type":"MULTIPLE_CHOICE"},{"id":"q2","type":"WORD_ORDER"},{"id":"q3","type":"ESSAY"}]
+			""";
+	private static final String ANSWER_KEY = """
+			{"q1":"A","q2":"We went home.","q3":"Sample essay"}
+			""";
 	private StudentSubmissionRepository repository;
 	private StudentSubmissionService service;
 
@@ -56,7 +63,9 @@ class StudentSubmissionServiceTests {
 				"{\"q1\":{\"draftScore\":7.8,\"comment\":\"AI draft comment\"}}",
 				"[{\"topic\":\"Grammar\",\"accuracy\":0.75}]",
 				"waiting",
-				null
+				null,
+				QUESTIONS,
+				ANSWER_KEY
 		);
 		when(repository.findSubmissionForStudent(7L, 504L)).thenReturn(Optional.of(row));
 
@@ -74,6 +83,7 @@ class StudentSubmissionServiceTests {
 		assertNull(status.blankCount());
 		assertNull(status.publishedItemResults());
 		assertNull(status.publishedTopicAnalysis());
+		assertTrue(status.correctAnswers().isEmpty());
 	}
 
 	@Test
@@ -100,6 +110,8 @@ class StudentSubmissionServiceTests {
 				null,
 				null,
 				"waiting",
+				null,
+				QUESTIONS,
 				null
 		);
 		when(repository.findSubmissionForStudent(7L, 506L)).thenReturn(Optional.of(row));
@@ -113,6 +125,7 @@ class StudentSubmissionServiceTests {
 		assertEquals(cutoffAt, status.cutoffAt());
 		assertEquals(submittedAt, status.submittedAt());
 		assertNull(status.publishedScore());
+		assertTrue(status.correctAnswers().isEmpty());
 	}
 
 	@Test
@@ -139,7 +152,9 @@ class StudentSubmissionServiceTests {
 				"{\"q1\":{\"correct\":true,\"feedback\":\"Strong thesis and clear examples.\"}}",
 				"[{\"topic\":\"Coherence\",\"mastery\":\"strong\"}]",
 				"ready",
-				gradedAt
+				gradedAt,
+				QUESTIONS,
+				ANSWER_KEY
 		);
 		when(repository.findSubmissionForStudent(7L, 502L)).thenReturn(Optional.of(row));
 
@@ -155,5 +170,6 @@ class StudentSubmissionServiceTests {
 		assertEquals(gradedAt, status.gradedAt());
 		assertNotNull(status.publishedItemResults());
 		assertNotNull(status.publishedTopicAnalysis());
+		assertEquals(Map.of("q1", "A", "q2", "We went home."), status.correctAnswers());
 	}
 }

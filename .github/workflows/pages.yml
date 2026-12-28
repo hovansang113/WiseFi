@@ -47,6 +47,7 @@ jobs:
       - name: Build both portals
         env:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_WISEFI_API_ORIGIN: ${{ vars.WISEFI_PUBLIC_API_ORIGIN }}
         run: |
           base="${PAGES_BASE_PATH%/}"
           pnpm --filter @wisefi/web-teacher exec vite build --mode pages --base "$base/teacher/"

@@ -3,6 +3,7 @@ import { AssessmentFeedback } from '@wisefi/ui/components/assessment-feedback'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { writingDraftApi } from '../../writing/api/writing-draft-api.js'
 import { submissionApi } from '../api/submission-api.js'
+import { SubmittedAnswers } from '../components/submitted-answers.jsx'
 import {
   SUBMISSION_HEADLINES,
   WAITING_FOR_TEACHER_MESSAGE,
@@ -443,82 +444,11 @@ export function SubmissionStatusPage({
         </div>
       )}
 
-      {/* Read-only view of submitted Multiple Choice and Essay answers */}
-      {submittedDraft &&
-        (submittedDraft.assignment?.questions?.length > 0 || submittedDraft.content) && (
-          <div
-            data-testid="readonly-submitted-answers"
-            className="space-y-4 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-4 sm:p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[16px] font-semibold text-[var(--color-text-primary)]">
-                Bài làm đã nộp (Chế độ chỉ đọc)
-              </h2>
-              <WiseFiBadge tone="gray">Read-only</WiseFiBadge>
-            </div>
-
-            {submittedDraft.assignment?.questions?.length > 0 ? (
-              <div className="space-y-3">
-                {submittedDraft.assignment.questions.map((question, index) => {
-                  const ans = submittedDraft.answers?.[question.id] ?? ''
-                  const optionEntries = question.options ? Object.entries(question.options) : []
-                  const isChoice = optionEntries.length > 0
-                  const status = automaticResult?.details.items?.[question.id]?.status
-                  const gradeLabel = {
-                    correct: 'Đúng', incorrect: 'Sai', blank: 'Bỏ trống', review: 'Nhận xét riêng',
-                  }[status]
-                  return (
-                    <div
-                      key={question.id}
-                      className="space-y-2 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-3.5"
-                    >
-                      <div className="flex items-center gap-2">
-                        <WiseFiBadge tone="blue">Câu {index + 1}</WiseFiBadge>
-                        {question.topic && <WiseFiBadge tone="gray">{question.topic}</WiseFiBadge>}
-                        {gradeLabel && (
-                          <WiseFiBadge tone={status === 'correct' ? 'green' : status === 'incorrect' ? 'red' : 'gray'}>
-                            {gradeLabel}
-                          </WiseFiBadge>
-                        )}
-                      </div>
-                      <p className="text-[14px] font-medium text-[var(--color-text-primary)]">
-                        {question.prompt}
-                      </p>
-                      {isChoice ? (
-                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                          {optionEntries.map(([key, label]) => {
-                            const selected = ans === key
-                            return (
-                              <div
-                                key={key}
-                                className={`rounded-[8px] border px-3 py-2 text-[13px] ${
-                                  selected
-                                    ? 'border-[var(--color-action-teacher)] bg-[var(--color-bg-teacher-soft)] font-semibold text-[var(--color-text-primary)]'
-                                    : 'border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)] opacity-75'
-                                }`}
-                              >
-                                <span className="mr-1.5 font-bold">{key}.</span>
-                                {label}
-                              </div>
-                            )
-                          })}
-                        </div>
-                      ) : (
-                        <div className="whitespace-pre-wrap rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-3 text-[13px] text-[var(--color-text-secondary)]">
-                          {ans || 'Chưa có câu trả lời'}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="whitespace-pre-wrap rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4 text-[14px] leading-[22px] text-[var(--color-text-secondary)]">
-                {submittedDraft.content}
-              </div>
-            )}
-          </div>
-        )}
+      <SubmittedAnswers
+        draft={submittedDraft}
+        itemResults={automaticResult?.details.items}
+        correctAnswers={vm.correctAnswers}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-4">
         <div className="flex flex-wrap items-center gap-2">

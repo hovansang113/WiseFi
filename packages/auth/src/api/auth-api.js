@@ -1,3 +1,5 @@
+import { apiFetch } from './api-fetch.js'
+
 class AuthApiError extends Error {
   constructor(status, invalidFields = []) {
     super('Authentication request failed')
@@ -11,7 +13,7 @@ async function request(path, { method = 'POST', body, token } = {}) {
   if (body) headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
-  const response = await fetch(`/api/auth/${path}`, {
+  const response = await apiFetch(`/api/auth/${path}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
