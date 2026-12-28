@@ -16,7 +16,7 @@ const NAV_TEACHING = [
   { id: 'dashboard', label: 'Lớp học', icon: iconDashboard },
   { id: 'create', label: 'Tạo đề', icon: iconCreate },
   { id: 'submissions', label: 'Bài nộp & Giám sát', icon: iconSubmissions },
-  { id: 'grading', label: 'Chấm & Duyệt AI', icon: iconGrading },
+  { id: 'grading', label: 'Kết quả & Nhận xét AI', icon: iconGrading },
 ]
 
 const NAV_LIBRARY = [
@@ -70,6 +70,10 @@ export function TeacherShell({
     }
     if (itemId === 'create' && activeNav !== 'create') {
       navigate(selectedClass && !selectedClass.archived ? `/exams?classId=${selectedClass.id}` : '/exams')
+    }
+    if (itemId === 'submissions' || itemId === 'grading') {
+      const classroom = selectedClass || classes.find((item) => !item.archived)
+      if (classroom) navigate(`/classes/${classroom.id}?tab=${itemId}`)
     }
   }
 

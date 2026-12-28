@@ -279,8 +279,7 @@ public class WritingDraftService {
 				attempt.saveProgress(answersJson, 0);
 			}
 			Instant cutoff = attempt.getDeadlineAt() != null ? attempt.getDeadlineAt() : now;
-			attempt.finalizeAttempt("timed_out", cutoff, 0);
-			attempt = attempts.saveAndFlush(attempt);
+			attempt = finalizationService.finalizeLockedAttempt(attempt, "timed_out", cutoff, 0);
 			return buildResponse(assignmentId, draft, attempt, withEditable(resolution.context(), false));
 		}
 
@@ -305,8 +304,7 @@ public class WritingDraftService {
 		validateSubmission(resolution.context(), finalAnswers, draftContent);
 
 		Integer finalRemaining = request == null ? attempt.getRemainingSeconds() : request.remainingSeconds();
-		attempt.finalizeAttempt("submitted", now, finalRemaining);
-		attempt = attempts.saveAndFlush(attempt);
+		attempt = finalizationService.finalizeLockedAttempt(attempt, "submitted", now, finalRemaining);
 
 		return buildResponse(assignmentId, draft, attempt, withEditable(resolution.context(), false));
 	}

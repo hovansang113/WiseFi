@@ -9,10 +9,10 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.wisefi.api.attempt.service.AttemptFinalizationService;
+import com.wisefi.api.grading.service.AutomaticResultView;
 import com.wisefi.api.submission.dto.response.StudentSubmissionStatusResponse;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -33,26 +33,22 @@ public class StudentSubmissionService {
 	private final StudentSubmissionRepository repository;
 	private final ObjectMapper mapper;
 	private final AttemptFinalizationService finalizationService;
+	private final AutomaticResultView automaticResultView;
 
-	public StudentSubmissionService(StudentSubmissionRepository repository, ObjectMapper mapper) {
-		this(repository, mapper, null);
-	}
-
-	@Autowired
 	public StudentSubmissionService(
 			StudentSubmissionRepository repository,
 			ObjectMapper mapper,
-			AttemptFinalizationService finalizationService) {
+			AttemptFinalizationService finalizationService,
+			AutomaticResultView automaticResultView) {
 		this.repository = repository;
 		this.mapper = mapper;
 		this.finalizationService = finalizationService;
+		this.automaticResultView = automaticResultView;
 	}
 
 	@Transactional(readOnly = true)
 	public Optional<StudentSubmissionStatusResponse> getSubmissionStatus(long studentId, long assignmentId) {
-		if (finalizationService != null) {
-			finalizationService.finalizeExpiredForStudent(studentId);
-		}
+		finalizationService.finalizeExpiredForStudent(studentId);
 		return repository.findSubmissionForStudent(studentId, assignmentId)
 				.map(this::toStatusResponse);
 	}
@@ -61,7 +57,10 @@ public class StudentSubmissionService {
 		String attemptStatus = row.attemptStatus();
 		boolean isTimedOut = "timed_out".equalsIgnoreCase(attemptStatus);
 		boolean isSubmitted = isTimedOut || "submitted".equalsIgnoreCase(attemptStatus);
-		boolean teacherApproved = isSubmitted && "ready".equalsIgnoreCase(row.gradingStatus());
+		boolean gradeReady = isSubmitted && "ready".equalsIgnoreCase(row.gradingStatus());
+		var automatic = gradeReady ? automaticResultView.read(row.score(), row.correctCount(), row.incorrectCount(),
+				row.blankCount(), row.gradedAt(), row.itemResultsJson(), row.analysisStatus(), row.topicAnalysisJson()) : null;
+		boolean teacherApproved = gradeReady && automatic == null;
 
 		String classroomCode = extractCode(row.classroomRawName(), row.classroomId());
 		String classroomName = extractDisplayName(row.classroomRawName());
@@ -90,6 +89,7 @@ public class StudentSubmissionService {
 					null,
 					null,
 					null,
+					null,
 					null
 			);
 		}
@@ -98,9 +98,8 @@ public class StudentSubmissionService {
 				? (row.deadlineAt() != null ? row.deadlineAt() : row.submittedAt())
 				: row.deadlineAt();
 
-		// AC2: Never expose AI draft scores or draft item analysis before teacher review/publication ("ready").
 		if (!teacherApproved) {
-			String submissionState = isTimedOut ? "auto_submitted" : "submitted";
+			String submissionState = automatic != null ? "results_available" : isTimedOut ? "auto_submitted" : "submitted";
 			String headline = isTimedOut ? STATUS_AUTO_SUBMITTED : STATUS_SUCCESSFULLY_SUBMITTED;
 			return new StudentSubmissionStatusResponse(
 					row.assignmentId(),
@@ -112,8 +111,8 @@ public class StudentSubmissionService {
 					mode,
 					row.attemptId(),
 					submissionState,
-					headline,
-					MESSAGE_WAITING_FOR_TEACHER,
+					automatic == null ? headline : STATUS_RESULTS_AVAILABLE,
+					automatic == null ? MESSAGE_WAITING_FOR_TEACHER : null,
 					isTimedOut,
 					false,
 					row.submittedAt(),
@@ -124,7 +123,8 @@ public class StudentSubmissionService {
 					null,
 					null,
 					null,
-					null
+					null,
+					automatic
 			);
 		}
 
@@ -155,7 +155,8 @@ public class StudentSubmissionService {
 				row.incorrectCount(),
 				row.blankCount(),
 				parseJsonMap(row.itemResultsJson()),
-				parseJsonList(row.topicAnalysisJson())
+				parseJsonList(row.topicAnalysisJson()),
+				null
 		);
 	}
 

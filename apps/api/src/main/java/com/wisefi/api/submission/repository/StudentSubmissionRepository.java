@@ -39,6 +39,7 @@ public class StudentSubmissionRepository {
 				       res.blank_count AS blank_count,
 				       res.item_results AS item_results_json,
 				       res.topic_analysis AS topic_analysis_json,
+				       res.analysis_status AS analysis_status,
 				       res.graded_at AS graded_at
 				FROM assignments a
 				JOIN classrooms c ON c.id = a.classroom_id
@@ -82,6 +83,7 @@ public class StudentSubmissionRepository {
 				blankCount == null ? null : blankCount.intValue(),
 				rs.getString("item_results_json"),
 				rs.getString("topic_analysis_json"),
+				rs.getString("analysis_status"),
 				toInstant(rs.getTimestamp("graded_at"))
 		);
 	}
@@ -109,6 +111,7 @@ public class StudentSubmissionRepository {
 			Integer blankCount,
 			String itemResultsJson,
 			String topicAnalysisJson,
+			String analysisStatus,
 			Instant gradedAt
 	) {
 	}

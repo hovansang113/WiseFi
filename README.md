@@ -30,6 +30,8 @@ docker compose ps
 Nếu đã clone repo, chạy từ bước tạo `.env` trong thư mục gốc. Giữ file `.env` trên máy cá nhân.
 Bạn có thể lưu khóa dev vào `WISEFI_JWT_SECRET` trong `.env` để dùng lại sau lần khởi động tiếp theo. Tạo khóa mới sẽ làm các token đã phát hành hết hiệu lực.
 
+Đặt `OPENROUTER_API_KEY` trong `.env` để tạo đề bằng AI và `GROQ_API_KEY` để GroqCloud nhận xét bài nộp. Backend ghi điểm theo đáp án ngay khi nộp bài và xử lý nhận xét sau đó. Nếu sửa `.env` khi Compose đang chạy, dùng `docker compose up -d --build api` để áp dụng cấu hình cho API.
+
 | Dịch vụ | Địa chỉ khi chạy Compose |
 | --- | --- |
 | Giao diện giáo viên | http://localhost:5173 |

@@ -40,4 +40,6 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	systemProperty 'wisefi.grading.poll-ms', '3600000'
+	systemProperty 'wisefi.attempt-expiration-poll-ms', '3600000'
 }

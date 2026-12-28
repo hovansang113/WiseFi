@@ -98,6 +98,7 @@ class StudentSubmissionControllerTests {
 				null,
 				null,
 				null,
+				null,
 				null
 		);
 		when(submissionService.getSubmissionStatus(7L, 504L)).thenReturn(Optional.of(pending));
@@ -135,7 +136,8 @@ class StudentSubmissionControllerTests {
 				2,
 				0,
 				Map.of("q1", Map.of("feedback", "Well structured")),
-				List.of(Map.of("topic", "Grammar"))
+				List.of(Map.of("topic", "Grammar")),
+				null
 		);
 		when(submissionService.getSubmissionStatus(7L, 502L)).thenReturn(Optional.of(published));
 

@@ -81,6 +81,7 @@ function TeacherDashboardRoute({
 
 function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
   const { classId } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const [classDetail, setClassDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(true)
@@ -117,6 +118,8 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
 
   const selectedClass =
     classDetail?.classroom || classes.find((c) => String(c.id) === String(classId)) || null
+  const requestedTab = searchParams.get('tab')
+  const activeTab = ['submissions', 'grading', 'progress', 'info'].includes(requestedTab) ? requestedTab : 'assignments'
 
   return (
     <TeacherShell
@@ -124,7 +127,7 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
       classes={classes}
       selectedClass={selectedClass}
       pendingReviewCount={pendingReviewCount}
-      activeNav="dashboard"
+      activeNav={['submissions', 'grading', 'progress'].includes(activeTab) ? activeTab : 'dashboard'}
       breadcrumb={
         <>
           <button
@@ -147,8 +150,11 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
       loggingOut={loggingOut}
     >
       <ClassDetailPage
+        key={classId}
         classroom={selectedClass}
         assignments={classDetail?.assignments || []}
+        activeTab={activeTab}
+        onSelectTab={(tab) => setSearchParams(tab === 'assignments' ? {} : { tab })}
         classInfo={classDetail?.classInfo}
         students={classDetail?.students || []}
         error={detailError}

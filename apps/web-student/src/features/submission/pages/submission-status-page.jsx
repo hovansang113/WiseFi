@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AssessmentFeedback } from '@wisefi/ui/components/assessment-feedback'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { writingDraftApi } from '../../writing/api/writing-draft-api.js'
 import { submissionApi } from '../api/submission-api.js'
@@ -106,16 +107,15 @@ export function SubmissionStatusPage({
     [initialAssignment, routeHints, serverData],
   )
 
-  // Lightweight polling while waiting for teacher review so AC4 transitions automatically once approved
+  const waitingForResult = vm?.submissionState === 'submitted' || vm?.submissionState === 'auto_submitted' ||
+    ['queued', 'processing'].includes(vm?.automaticResult?.analysisStatus)
   useEffect(() => {
-    if (!vm || vm.teacherApproved || vm.submissionState === 'not_submitted') {
-      return undefined
-    }
+    if (!waitingForResult) return undefined
     const interval = window.setInterval(() => {
       loadStatus({ silent: true })
-    }, 15000)
+    }, 5000)
     return () => window.clearInterval(interval)
-  }, [loadStatus, vm])
+  }, [loadStatus, waitingForResult])
 
   if (loading && !vm) {
     return (
@@ -186,6 +186,7 @@ export function SubmissionStatusPage({
   }
 
   const isResultsAvailable = vm.teacherApproved
+  const automaticResult = vm.automaticResult
   const isAutoSubmitted = vm.autoSubmitted
   const itemEntries = vm.publishedItemResults ? Object.entries(vm.publishedItemResults) : []
   const topicEntries = Array.isArray(vm.publishedTopicAnalysis) ? vm.publishedTopicAnalysis : []
@@ -195,7 +196,9 @@ export function SubmissionStatusPage({
       {/* Header & Primary Submission Banner (AC1, AC3, AC4) */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          {isResultsAvailable ? (
+          {automaticResult ? (
+            <WiseFiBadge tone="green">Đã chấm tự động</WiseFiBadge>
+          ) : isResultsAvailable ? (
             <WiseFiBadge tone="green">{SUBMISSION_HEADLINES.RESULTS_AVAILABLE}</WiseFiBadge>
           ) : isAutoSubmitted ? (
             <WiseFiBadge tone="amber">{SUBMISSION_HEADLINES.AUTO_SUBMITTED}</WiseFiBadge>
@@ -220,7 +223,16 @@ export function SubmissionStatusPage({
       </div>
 
       {/* Confirmation / Auto-submit / Published Callout */}
-      {isResultsAvailable ? (
+      {automaticResult ? (
+        <div className="rounded-[14px] border border-[var(--color-border-default)] p-4 sm:p-5">
+          {isAutoSubmitted && (
+            <p className="mb-4 text-sm font-medium text-amber-800" role="status">
+              Hết giờ. Bài đã được nộp tự động lúc {formatDateTime(vm.cutoffAt)}.
+            </p>
+          )}
+          <AssessmentFeedback result={automaticResult} />
+        </div>
+      ) : isResultsAvailable ? (
         <div
           role="status"
           className="space-y-2 rounded-[14px] border border-[#a7f3d0] bg-[var(--color-bg-student-soft)] p-4 text-[var(--color-text-student)] sm:p-5"
@@ -320,16 +332,16 @@ export function SubmissionStatusPage({
 
         <div className="space-y-1 rounded-[10px] bg-[var(--color-bg-surface)] p-3.5">
           <p className="text-[12px] font-medium text-[var(--color-text-secondary)]">
-            {isResultsAvailable ? 'Thời điểm công bố' : 'Trạng thái chấm duyệt'}
+            {automaticResult ? 'Thời điểm chấm' : isResultsAvailable ? 'Thời điểm công bố' : 'Trạng thái chấm duyệt'}
           </p>
           <p className="text-[14px] font-semibold text-[var(--color-text-primary)]">
-            {isResultsAvailable ? formatDateTime(vm.gradedAt) : WAITING_FOR_TEACHER_MESSAGE}
+            {isResultsAvailable || automaticResult ? formatDateTime(vm.gradedAt) : WAITING_FOR_TEACHER_MESSAGE}
           </p>
         </div>
       </div>
 
       {/* AC2: Waiting for teacher review card (Strictly NO AI draft score leaked) */}
-      {!isResultsAvailable && (
+      {!isResultsAvailable && !automaticResult && (
         <div className="space-y-3 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5">
@@ -451,6 +463,10 @@ export function SubmissionStatusPage({
                   const ans = submittedDraft.answers?.[question.id] ?? ''
                   const optionEntries = question.options ? Object.entries(question.options) : []
                   const isChoice = optionEntries.length > 0
+                  const status = automaticResult?.details.items?.[question.id]?.status
+                  const gradeLabel = {
+                    correct: 'Đúng', incorrect: 'Sai', blank: 'Bỏ trống', review: 'Nhận xét riêng',
+                  }[status]
                   return (
                     <div
                       key={question.id}
@@ -459,6 +475,11 @@ export function SubmissionStatusPage({
                       <div className="flex items-center gap-2">
                         <WiseFiBadge tone="blue">Câu {index + 1}</WiseFiBadge>
                         {question.topic && <WiseFiBadge tone="gray">{question.topic}</WiseFiBadge>}
+                        {gradeLabel && (
+                          <WiseFiBadge tone={status === 'correct' ? 'green' : status === 'incorrect' ? 'red' : 'gray'}>
+                            {gradeLabel}
+                          </WiseFiBadge>
+                        )}
                       </div>
                       <p className="text-[14px] font-medium text-[var(--color-text-primary)]">
                         {question.prompt}

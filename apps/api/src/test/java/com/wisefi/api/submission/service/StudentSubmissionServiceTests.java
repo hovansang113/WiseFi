@@ -6,6 +6,9 @@ import java.util.Optional;
 
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
+import com.wisefi.api.attempt.service.AttemptFinalizationService;
+import com.wisefi.api.grading.integration.groq.GroqFeedbackClient;
+import com.wisefi.api.grading.service.AutomaticResultView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -25,7 +28,9 @@ class StudentSubmissionServiceTests {
 	@BeforeEach
 	void setUp() {
 		repository = mock(StudentSubmissionRepository.class);
-		service = new StudentSubmissionService(repository, new ObjectMapper());
+		var mapper = new ObjectMapper();
+		service = new StudentSubmissionService(repository, mapper, mock(AttemptFinalizationService.class),
+				new AutomaticResultView(mapper, mock(GroqFeedbackClient.class)));
 	}
 
 	@Test
@@ -50,6 +55,7 @@ class StudentSubmissionServiceTests {
 				0,
 				"{\"q1\":{\"draftScore\":7.8,\"comment\":\"AI draft comment\"}}",
 				"[{\"topic\":\"Grammar\",\"accuracy\":0.75}]",
+				"waiting",
 				null
 		);
 		when(repository.findSubmissionForStudent(7L, 504L)).thenReturn(Optional.of(row));
@@ -93,6 +99,7 @@ class StudentSubmissionServiceTests {
 				null,
 				null,
 				null,
+				"waiting",
 				null
 		);
 		when(repository.findSubmissionForStudent(7L, 506L)).thenReturn(Optional.of(row));
@@ -131,6 +138,7 @@ class StudentSubmissionServiceTests {
 				0,
 				"{\"q1\":{\"correct\":true,\"feedback\":\"Strong thesis and clear examples.\"}}",
 				"[{\"topic\":\"Coherence\",\"mastery\":\"strong\"}]",
+				"ready",
 				gradedAt
 		);
 		when(repository.findSubmissionForStudent(7L, 502L)).thenReturn(Optional.of(row));
