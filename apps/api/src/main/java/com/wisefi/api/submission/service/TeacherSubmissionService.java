@@ -328,8 +328,10 @@ public class TeacherSubmissionService {
 			String status = result == null ? "queued" : result.getGradingStatus();
 			boolean ready = "ready".equals(status);
 			var automatic = ready ? automaticResultView.read(result) : null;
+			BigDecimal published = ready && STATUS_SENT.equals(result.getReviewStatus())
+					? result.getTeacherScore() != null ? result.getTeacherScore() : result.getScore() : null;
 			return new TeacherSubmissionResultResponse(row.studentId(), row.studentName(), row.attemptStatus(),
-					row.submittedAt(), status, ready && automatic == null ? result.getScore() : null, automatic);
+					row.submittedAt(), status, published, automatic);
 		}).toList());
 	}
 }

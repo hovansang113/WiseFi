@@ -1,6 +1,8 @@
 package com.wisefi.api.grading.integration.groq;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 import com.wisefi.api.grading.dto.AutomaticResult.Breakdown;
 import com.wisefi.api.grading.dto.AutomaticResult.FeedbackNote;
@@ -75,6 +77,30 @@ class GroqFeedbackClientTests {
 
 		assertThrows(IllegalStateException.class, () -> client.analyze(TOPICS, List.of()));
 		assertThrows(HttpClientErrorException.TooManyRequests.class, () -> client.analyze(TOPICS, List.of()));
+		server.verify();
+	}
+
+	@Test
+	void averagesExactlyTheTeacherCriteriaAndRejectsIncompleteWritingScores() {
+		String content = """
+				{"notes":[{"topicIndex":0,"observation":"Nêu được ý chính.","recommendation":"Bổ sung ví dụ."}],
+				"writingScores":[{"reviewKey":"item_1","score":10,"criterionScores":[9,6]},
+				{"reviewKey":"item_2","score":9,"criterionScores":[9]},
+				{"reviewKey":"item_3","score":8,"criterionScores":[12,4]},
+				{"reviewKey":"unknown","score":9,"criterionScores":[9,9]}]}
+				""";
+		server.expect(requestTo(URL + "/chat/completions"))
+				.andExpect(jsonPath("$.messages[1].content").value(containsString(
+						"\"writingCriteria\":[\"Use correct verb tenses.\",\"Include an example.\"]")))
+				.andRespond(withSuccess("""
+						{"choices":[{"finish_reason":"stop","message":{"content":%s}}]}
+						""".formatted(mapper.writeValueAsString(content)), MediaType.APPLICATION_JSON));
+		var analysis = client.analyzeForReview(List.of(new Breakdown("Writing", 0, 0, 0, 3)), List.of(
+				new AnswerSample("Writing", "Describe a hobby.", "I usually read.", null, "item_1"),
+				new AnswerSample("Writing", "Describe a sport.", "I play tennis.", null, "item_2"),
+				new AnswerSample("Writing", "Describe your weekend.", "I study.", null, "item_3")),
+				List.of("Use correct verb tenses.", "Include an example."));
+		assertEquals(Map.of("item_1", new BigDecimal("7.500")), analysis.writingScores());
 		server.verify();
 	}
 }

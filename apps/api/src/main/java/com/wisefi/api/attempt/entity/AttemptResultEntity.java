@@ -101,6 +101,26 @@ public class AttemptResultEntity {
 		this.analysisStatus = "failed";
 	}
 
+	public void prepareForReview(BigDecimal draftScore) {
+		this.reviewStatus = "pending_review";
+		this.aiDraftScore = draftScore;
+	}
+
+	public void recordAiDraftScore(BigDecimal draftScore) {
+		this.aiDraftScore = draftScore;
+	}
+
+	public void approve(BigDecimal score, Instant now) {
+		this.teacherScore = score;
+		this.reviewedAt = now;
+		this.reviewStatus = "approved";
+	}
+
+	public void release(Instant now) {
+		this.releasedAt = now;
+		this.reviewStatus = "sent";
+	}
+
 	public Long getAttemptId() {
 		return attemptId;
 	}

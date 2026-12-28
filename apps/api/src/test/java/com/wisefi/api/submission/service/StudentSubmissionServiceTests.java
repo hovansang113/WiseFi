@@ -55,7 +55,7 @@ class StudentSubmissionServiceTests {
 				Instant.parse("2026-12-24T03:30:00Z"),
 				Instant.parse("2026-12-24T04:15:00Z"),
 				submittedAt,
-				"processing",
+				"ready",
 				new BigDecimal("7.8"),
 				15,
 				5,
@@ -63,6 +63,11 @@ class StudentSubmissionServiceTests {
 				"{\"q1\":{\"draftScore\":7.8,\"comment\":\"AI draft comment\"}}",
 				"[{\"topic\":\"Grammar\",\"accuracy\":0.75}]",
 				"waiting",
+				null,
+				"approved",
+				new BigDecimal("8.1"),
+				null,
+				null,
 				null,
 				QUESTIONS,
 				ANSWER_KEY
@@ -111,6 +116,11 @@ class StudentSubmissionServiceTests {
 				null,
 				"waiting",
 				null,
+				"pending_review",
+				null,
+				null,
+				null,
+				null,
 				QUESTIONS,
 				null
 		);
@@ -138,7 +148,7 @@ class StudentSubmissionServiceTests {
 				"ENG-10A · Tiếng Anh 10",
 				"Đinh Thị Mừng",
 				"Dream Volunteer Project",
-				"practice",
+				"exam",
 				9001L,
 				"submitted",
 				Instant.parse("2026-12-23T08:30:00Z"),
@@ -153,6 +163,11 @@ class StudentSubmissionServiceTests {
 				"[{\"topic\":\"Coherence\",\"mastery\":\"strong\"}]",
 				"ready",
 				gradedAt,
+				"sent",
+				new BigDecimal("9.2"),
+				gradedAt,
+				gradedAt,
+				gradedAt,
 				QUESTIONS,
 				ANSWER_KEY
 		);
@@ -163,7 +178,7 @@ class StudentSubmissionServiceTests {
 		assertEquals("results_available", status.submissionState());
 		assertEquals("Results Available", status.headlineStatus());
 		assertTrue(status.teacherApproved());
-		assertEquals(new BigDecimal("8.5"), status.publishedScore());
+		assertEquals(new BigDecimal("9.2"), status.publishedScore());
 		assertEquals(8, status.correctCount());
 		assertEquals(2, status.incorrectCount());
 		assertEquals(0, status.blankCount());

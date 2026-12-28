@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { submissionsApi } from '../api/submissions-api.js'
+import { ExamReviewPanel } from '../components/exam-review-panel.jsx'
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'Tất cả', countKey: 'all' },
@@ -25,11 +26,6 @@ const PROCTOR_TONE_MAP = {
 }
 
 const VALID_FILTER_IDS = new Set(STATUS_FILTERS.map((item) => item.id))
-const DISABLED_TOOLTIP = 'Tính năng đang phát triển'
-
-function preventPlaceholderClick(event) {
-  event.preventDefault()
-}
 
 function formatScorePair(aiDraftScore, teacherScore) {
   const ai = aiDraftScore != null ? Number(aiDraftScore).toFixed(1) : '—'
@@ -69,6 +65,26 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [reloadTick, setReloadTick] = useState(0)
+  const [openAttemptId, setOpenAttemptId] = useState(null)
+  const [publishing, setPublishing] = useState(false)
+  const [publishError, setPublishError] = useState(false)
+
+  function refreshSubmissions() {
+    setReloadTick((value) => value + 1)
+  }
+
+  async function publishAll() {
+    setPublishing(true)
+    setPublishError(false)
+    try {
+      await submissionsApi.releaseApprovedExamResults(classId, assignmentId)
+      refreshSubmissions()
+    } catch {
+      setPublishError(true)
+    } finally {
+      setPublishing(false)
+    }
+  }
 
   useEffect(() => {
     if (!classId || !assignmentId) return undefined
@@ -135,7 +151,8 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
         Tín hiệu giám sát khi làm bài chỉ dùng để giáo viên tham khảo, không ảnh hưởng điểm số.
       </div>
 
-      {canReleaseResults && (
+      {publishError && <p role="alert" className="text-sm text-red-700">Không công bố được kết quả. Vui lòng thử lại.</p>}
+      {assignment.mode === 'exam' && canReleaseResults && (
         <section
           className="flex flex-col justify-between gap-4 rounded-[14px] border border-[var(--color-border-teacher)] bg-[var(--color-bg-teacher-soft)] px-5 py-4 sm:flex-row sm:items-center"
           aria-label="Sẵn sàng công bố kết quả"
@@ -150,12 +167,11 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
           </div>
           <WiseFiButton
             variant="primary"
-            aria-disabled="true"
-            title={DISABLED_TOOLTIP}
-            className="shrink-0 cursor-not-allowed self-start sm:self-auto"
-            onClick={preventPlaceholderClick}
+            disabled={publishing}
+            className="shrink-0 self-start sm:self-auto"
+            onClick={publishAll}
           >
-            Công bố kết quả cho cả lớp →
+            {publishing ? 'Đang công bố…' : 'Công bố kết quả cho cả lớp →'}
           </WiseFiButton>
         </section>
       )}
@@ -167,33 +183,21 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
         </div>
       )}
 
-      <div className="flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo trạng thái bài nộp">
-          {STATUS_FILTERS.map((filter) => {
-            const isActive = activeStatus === filter.id
-            const count = counts?.[filter.countKey] ?? 0
-            return (
-              <WiseFiButton
-                key={filter.id}
-                variant={isActive ? 'soft' : 'outline'}
-                aria-pressed={isActive}
-                onClick={() => handleSelectStatus(filter.id)}
-              >
-                {filter.label} ({count})
-              </WiseFiButton>
-            )
-          })}
-        </div>
-
-        <WiseFiButton
-          variant="outline"
-          aria-disabled="true"
-          title={DISABLED_TOOLTIP}
-          className="shrink-0 cursor-not-allowed self-start xl:self-auto"
-          onClick={preventPlaceholderClick}
-        >
-          ⬆ Nạp lô bài số
-        </WiseFiButton>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo trạng thái bài nộp">
+        {STATUS_FILTERS.map((filter) => {
+          const isActive = activeStatus === filter.id
+          const count = counts?.[filter.countKey] ?? 0
+          return (
+            <WiseFiButton
+              key={filter.id}
+              variant={isActive ? 'soft' : 'outline'}
+              aria-pressed={isActive}
+              onClick={() => handleSelectStatus(filter.id)}
+            >
+              {filter.label} ({count})
+            </WiseFiButton>
+          )
+        })}
       </div>
 
       <section
@@ -232,6 +236,7 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
               const statusBadge = REVIEW_BADGE_MAP[item.reviewStatus] || REVIEW_BADGE_MAP.ai_processing
               const proctorTone = PROCTOR_TONE_MAP[item.proctorAlert?.level] || 'green'
               const isPendingReview = item.reviewStatus === 'pending_review'
+              const expanded = openAttemptId === item.attemptId
               return (
                 <article
                   key={item.attemptId}
@@ -263,14 +268,14 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
                   <div className="flex md:justify-end">
                     <WiseFiButton
                       variant={isPendingReview ? 'primary' : 'soft'}
-                      aria-disabled="true"
-                      title={DISABLED_TOOLTIP}
-                      className="cursor-not-allowed"
-                      onClick={preventPlaceholderClick}
+                      aria-expanded={expanded}
+                      onClick={() => setOpenAttemptId(expanded ? null : item.attemptId)}
                     >
-                      {isPendingReview ? 'Chấm & Duyệt AI →' : 'Xem bài nộp →'}
+                      {expanded ? 'Thu gọn' : isPendingReview ? 'Chấm & Duyệt AI →' : 'Xem bài nộp →'}
                     </WiseFiButton>
                   </div>
+                  {expanded && <ExamReviewPanel classId={classId} assignmentId={assignmentId} attemptId={item.attemptId}
+                    isExam={assignment.mode === 'exam'} onChanged={refreshSubmissions} />}
                 </article>
               )
             })}

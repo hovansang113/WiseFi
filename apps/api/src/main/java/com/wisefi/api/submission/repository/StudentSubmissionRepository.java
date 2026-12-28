@@ -31,6 +31,11 @@ public interface StudentSubmissionRepository extends JpaRepository<ClassroomEnti
 			String topicAnalysisJson,
 			String analysisStatus,
 			Instant gradedAt,
+			String reviewStatus,
+			BigDecimal teacherScore,
+			Instant reviewedAt,
+			Instant analyzedAt,
+			Instant releasedAt,
 			String questionsJson,
 			String answerKeyJson
 	) {
@@ -58,8 +63,14 @@ public interface StudentSubmissionRepository extends JpaRepository<ClassroomEnti
 				res.topicAnalysis,
 				res.analysisStatus,
 				res.gradedAt,
+				res.reviewStatus,
+				res.teacherScore,
+				res.reviewedAt,
+				res.analyzedAt,
+				res.releasedAt,
 				v.questions,
 				case when att.status in ('submitted', 'timed_out') and res.gradingStatus = 'ready'
+					and (a.mode <> 'exam' or res.reviewStatus = 'sent')
 					then v.answerKey else null end
 			)
 			from AssignmentEntity a

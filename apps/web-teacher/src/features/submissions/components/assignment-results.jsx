@@ -58,7 +58,7 @@ export function AssignmentResults({ classId, assignment, assignments, onSelectAs
       {rows?.length === 0 && <p className="text-sm text-slate-600">Chưa có học sinh nộp bài này.</p>}
       {rows?.map((row) => {
         const result = row.automaticResult
-        const score = result?.score ?? row.publishedScore
+        const score = row.publishedScore ?? result?.score
         const weakTopics = result?.details.topics.filter((topic) => topic.incorrect > 0)
         return (
           <details key={row.studentId} className="rounded-lg border border-slate-200 p-3 sm:p-4">

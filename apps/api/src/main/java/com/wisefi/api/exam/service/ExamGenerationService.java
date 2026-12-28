@@ -41,6 +41,10 @@ public class ExamGenerationService {
 		if (prompt.isEmpty() && file == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hãy nhập yêu cầu hoặc tải lên một tài liệu.");
 		}
+		if (request.format() != Format.EXAM && request.templateOptions() != null
+				&& request.templateOptions().writingCriteria() != null && !request.templateOptions().writingCriteria().isEmpty()) {
+			throw invalidInput("Tiêu chí chấm bài viết chỉ áp dụng cho mẫu đề thi có câu tự luận.");
+		}
 		var document = file == null ? null : extractor.extract(file);
 		String referenceText = document == null ? "" : document.text();
 		ExamContent content = request.format() == null ? generateLegacy(request, prompt, referenceText)
@@ -72,7 +76,7 @@ public class ExamGenerationService {
 			throw invalidInput("Mẫu ôn tập cần từ 3 đến 20 câu để có đủ ba nhóm bài tập.");
 		}
 		var options = request.templateOptions() == null
-				? new TemplateOptions(null, null, null, null, null) : request.templateOptions();
+				? new TemplateOptions(null, null, null, null, null, null) : request.templateOptions();
 		if (exam && options.durationMinutes() != null && options.durationMinutes() != 60) {
 			throw invalidInput("Thời gian của mẫu đề thi là 60 phút.");
 		}
@@ -84,7 +88,7 @@ public class ExamGenerationService {
 		ExamContent content;
 		try {
 			content = ExamTemplate.assemble(request.format(), options.header(request.level(), request.format()),
-					wordCount, groups, output);
+					wordCount, groups, output, options.writingCriteria());
 		} catch (IllegalArgumentException exception) {
 			throw invalidOutput();
 		}

@@ -11,6 +11,7 @@ import { ProfilePage } from '../features/profile/pages/profile-page.jsx'
 import { portal } from '../features/auth/portal.js'
 import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
 import { TeacherExamPage } from '../features/exams/pages/teacher-exam-page.jsx'
+import { WritingCriteriaPage } from '../features/exams/pages/writing-criteria-page.jsx'
 import { AssignmentSubmissionsPage } from '../features/submissions/pages/assignment-submissions-page.jsx'
 
 const AppRouter = import.meta.env.MODE === 'pages' ? HashRouter : BrowserRouter
@@ -305,6 +306,29 @@ function TeacherExamRoute({ dashboard, loading, error, onRetry, loggingOut, onLo
   )
 }
 
+function TeacherWritingCriteriaRoute({ dashboard, loggingOut, onLogout }) {
+  const navigate = useNavigate()
+  const classes = dashboard?.classes || []
+
+  return (
+    <TeacherShell
+      teacher={dashboard?.teacher}
+      classes={classes}
+      pendingReviewCount={classes.filter((classroom) => !classroom.archived)
+        .reduce((count, classroom) => count + (classroom.pendingReviewCount || 0), 0)}
+      activeNav="rubrics"
+      breadcrumb={<span className="font-semibold" aria-current="page">Tiêu chí</span>}
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onSelectClass={(id) => navigate(`/classes/${id}`)}
+      onOpenProfile={() => navigate('/profile')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <WritingCriteriaPage />
+    </TeacherShell>
+  )
+}
+
 function TeacherProfileRoute({
   dashboard,
   loggingOut,
@@ -540,6 +564,10 @@ function TeacherWorkspace() {
               onLogout={handleLogout}
             />
           }
+        />
+        <Route
+          path="/writing-criteria"
+          element={<TeacherWritingCriteriaRoute dashboard={dashboard} loggingOut={loggingOut} onLogout={handleLogout} />}
         />
         <Route
           path="/classes/:classId"

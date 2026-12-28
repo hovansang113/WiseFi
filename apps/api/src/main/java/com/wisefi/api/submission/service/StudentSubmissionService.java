@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.wisefi.api.attempt.service.AttemptFinalizationService;
+import com.wisefi.api.grading.dto.AutomaticResult;
 import com.wisefi.api.grading.service.AutomaticResultView;
 import com.wisefi.api.submission.dto.response.StudentSubmissionStatusResponse;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
@@ -58,15 +59,17 @@ public class StudentSubmissionService {
 		String attemptStatus = row.attemptStatus();
 		boolean isTimedOut = "timed_out".equalsIgnoreCase(attemptStatus);
 		boolean isSubmitted = isTimedOut || "submitted".equalsIgnoreCase(attemptStatus);
-		boolean gradeReady = isSubmitted && "ready".equalsIgnoreCase(row.gradingStatus());
+		boolean exam = "exam".equalsIgnoreCase(row.mode());
+		boolean gradeReady = isSubmitted && "ready".equalsIgnoreCase(row.gradingStatus())
+				&& (!exam || "sent".equals(row.reviewStatus()));
 		var automatic = gradeReady ? automaticResultView.read(row.score(), row.correctCount(), row.incorrectCount(),
 				row.blankCount(), row.gradedAt(), row.itemResultsJson(), row.analysisStatus(), row.topicAnalysisJson()) : null;
-		boolean teacherApproved = gradeReady && automatic == null;
+		boolean teacherApproved = gradeReady && (exam || automatic == null);
 		var correctAnswers = gradeReady ? readCorrectAnswers(row) : Map.<String, String>of();
 
 		String classroomCode = extractCode(row.classroomRawName(), row.classroomId());
 		String classroomName = extractDisplayName(row.classroomRawName());
-		String mode = "exam".equalsIgnoreCase(row.mode()) ? "exam" : "practice";
+		String mode = exam ? "exam" : "practice";
 
 		if (!isSubmitted) {
 			return new StudentSubmissionStatusResponse(
@@ -133,9 +136,14 @@ public class StudentSubmissionService {
 		}
 
 		// AC4: Teacher approved/published -> transition to "Results Available" and expose published details.
-		BigDecimal publishedScore = row.score() == null
-				? null
-				: row.score().setScale(1, RoundingMode.HALF_UP);
+		BigDecimal officialScore = row.teacherScore() != null ? row.teacherScore() : row.score();
+		BigDecimal publishedScore = officialScore == null ? null : officialScore.setScale(1, RoundingMode.HALF_UP);
+		boolean feedbackWasReviewed = row.reviewedAt() == null
+				|| row.analyzedAt() != null && !row.analyzedAt().isAfter(row.reviewedAt());
+		var publishedDetails = automatic == null ? null : new AutomaticResult(null, automatic.correctCount(),
+				automatic.incorrectCount(), automatic.blankCount(), automatic.gradedAt(), automatic.details(),
+				feedbackWasReviewed ? automatic.analysisStatus() : "unavailable",
+				feedbackWasReviewed ? automatic.feedback() : List.of());
 
 		return new StudentSubmissionStatusResponse(
 				row.assignmentId(),
@@ -153,14 +161,14 @@ public class StudentSubmissionService {
 				true,
 				row.submittedAt(),
 				cutoffAt,
-				row.gradedAt(),
+				row.releasedAt() != null ? row.releasedAt() : row.gradedAt(),
 				publishedScore,
 				row.correctCount(),
 				row.incorrectCount(),
 				row.blankCount(),
-				parseJsonMap(row.itemResultsJson()),
-				parseJsonList(row.topicAnalysisJson()),
-				null,
+				automatic == null ? parseJsonMap(row.itemResultsJson()) : null,
+				automatic == null ? parseJsonList(row.topicAnalysisJson()) : null,
+				publishedDetails,
 				correctAnswers
 		);
 	}

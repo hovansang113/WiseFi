@@ -197,10 +197,10 @@ export function SubmissionStatusPage({
       {/* Header & Primary Submission Banner (AC1, AC3, AC4) */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          {automaticResult ? (
-            <WiseFiBadge tone="green">Đã chấm tự động</WiseFiBadge>
-          ) : isResultsAvailable ? (
+          {isResultsAvailable ? (
             <WiseFiBadge tone="green">{SUBMISSION_HEADLINES.RESULTS_AVAILABLE}</WiseFiBadge>
+          ) : automaticResult ? (
+            <WiseFiBadge tone="green">Đã chấm tự động</WiseFiBadge>
           ) : isAutoSubmitted ? (
             <WiseFiBadge tone="amber">{SUBMISSION_HEADLINES.AUTO_SUBMITTED}</WiseFiBadge>
           ) : (
@@ -224,7 +224,7 @@ export function SubmissionStatusPage({
       </div>
 
       {/* Confirmation / Auto-submit / Published Callout */}
-      {automaticResult ? (
+      {automaticResult && !isResultsAvailable ? (
         <div className="rounded-[14px] border border-[var(--color-border-default)] p-4 sm:p-5">
           {isAutoSubmitted && (
             <p className="mb-4 text-sm font-medium text-amber-800" role="status">
@@ -333,7 +333,7 @@ export function SubmissionStatusPage({
 
         <div className="space-y-1 rounded-[10px] bg-[var(--color-bg-surface)] p-3.5">
           <p className="text-[12px] font-medium text-[var(--color-text-secondary)]">
-            {automaticResult ? 'Thời điểm chấm' : isResultsAvailable ? 'Thời điểm công bố' : 'Trạng thái chấm duyệt'}
+            {isResultsAvailable ? 'Thời điểm công bố' : automaticResult ? 'Thời điểm chấm' : 'Trạng thái chấm duyệt'}
           </p>
           <p className="text-[14px] font-semibold text-[var(--color-text-primary)]">
             {isResultsAvailable || automaticResult ? formatDateTime(vm.gradedAt) : WAITING_FOR_TEACHER_MESSAGE}
@@ -441,6 +441,12 @@ export function SubmissionStatusPage({
                 Điểm tổng kết đã được giáo viên xác nhận ({vm.publishedScore ?? '—'} / 10).
               </p>
             )}
+        </div>
+      )}
+
+      {isResultsAvailable && automaticResult && (
+        <div className="rounded-[14px] border border-[var(--color-border-default)] p-4 sm:p-5">
+          <AssessmentFeedback result={automaticResult} />
         </div>
       )}
 

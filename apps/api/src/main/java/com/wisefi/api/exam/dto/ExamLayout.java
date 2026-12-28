@@ -18,8 +18,16 @@ public record ExamLayout(
 		@Size(max = 6) List<@NotBlank @Size(max = 400) String> learningObjectives,
 		@Size(max = 15) List<@NotNull @Valid Vocabulary> vocabulary,
 		@Valid Grammar grammar,
-		@NotNull @Size(min = 3, max = 8) List<@NotNull @Valid Section> sections) {
+		@NotNull @Size(min = 3, max = 8) List<@NotNull @Valid Section> sections,
+		@Size(max = MAX_WRITING_CRITERIA) List<@NotBlank @Size(max = MAX_CRITERION_LENGTH) String> writingCriteria) {
+	public static final int MAX_WRITING_CRITERIA = 8;
+	public static final int MAX_CRITERION_LENGTH = 240;
+
 	public enum Format { PRACTICE, EXAM }
+
+	public List<String> writingCriteriaOrEmpty() {
+		return writingCriteria == null ? List.of() : writingCriteria;
+	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record Header(
