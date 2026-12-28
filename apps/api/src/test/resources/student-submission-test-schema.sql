@@ -54,6 +54,7 @@ CREATE TABLE exam_versions (
     version_no INTEGER NOT NULL,
     title TEXT NOT NULL,
     questions CLOB NOT NULL DEFAULT '[]',
+    answer_key CLOB NOT NULL DEFAULT '{}',
     exam_layout CLOB,
     approved_by BIGINT REFERENCES users(id),
     approved_at TIMESTAMP(6) WITH TIME ZONE,

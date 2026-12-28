@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
+    "./api-fetch": "./src/api/api-fetch.js",
     "./styles.css": "./src/styles.css"
   },
   "dependencies": {

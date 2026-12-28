@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.wisefi.api.dashboard.service.TeacherDashboardService;
+import com.wisefi.api.grading.service.AutomaticResultView;
+import com.wisefi.api.submission.dto.response.TeacherSubmissionResultResponse;
 import com.wisefi.api.submission.dto.response.AssignmentSubmissionsResponse;
 import com.wisefi.api.submission.dto.response.AssignmentSubmissionsResponse.AssignmentInfo;
 import com.wisefi.api.submission.dto.response.AssignmentSubmissionsResponse.ProctorAlert;
@@ -47,9 +49,13 @@ public class TeacherSubmissionService {
 			STATUS_ALL, STATUS_AI_PROCESSING, STATUS_PENDING_REVIEW, STATUS_APPROVED, STATUS_SENT);
 
 	private final TeacherSubmissionRepository repository;
+	private final AutomaticResultView automaticResultView;
 
-	public TeacherSubmissionService(TeacherSubmissionRepository repository) {
+	public TeacherSubmissionService(
+			TeacherSubmissionRepository repository,
+			AutomaticResultView automaticResultView) {
 		this.repository = repository;
+		this.automaticResultView = automaticResultView;
 	}
 
 	@Transactional(readOnly = true)
@@ -310,5 +316,20 @@ public class TeacherSubmissionService {
 
 	private static String formatStudentCode(long studentId) {
 		return "HV-" + String.format("%03d", studentId);
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<List<TeacherSubmissionResultResponse>> getResults(long teacherId, long classId, long assignmentId) {
+		if (!repository.ownsAssignment(teacherId, classId, assignmentId)) {
+			return Optional.empty();
+		}
+		return Optional.of(repository.findSubmitted(teacherId, classId, assignmentId).stream().map(row -> {
+			var result = row.result();
+			String status = result == null ? "queued" : result.getGradingStatus();
+			boolean ready = "ready".equals(status);
+			var automatic = ready ? automaticResultView.read(result) : null;
+			return new TeacherSubmissionResultResponse(row.studentId(), row.studentName(), row.attemptStatus(),
+					row.submittedAt(), status, ready && automatic == null ? result.getScore() : null, automatic);
+		}).toList());
 	}
 }

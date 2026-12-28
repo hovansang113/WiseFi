@@ -2,10 +2,14 @@ package com.wisefi.api.submission.service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
+import com.wisefi.api.attempt.service.AttemptFinalizationService;
+import com.wisefi.api.grading.integration.groq.GroqFeedbackClient;
+import com.wisefi.api.grading.service.AutomaticResultView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -19,13 +23,21 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class StudentSubmissionServiceTests {
+	private static final String QUESTIONS = """
+			[{"id":"q1","type":"MULTIPLE_CHOICE"},{"id":"q2","type":"WORD_ORDER"},{"id":"q3","type":"ESSAY"}]
+			""";
+	private static final String ANSWER_KEY = """
+			{"q1":"A","q2":"We went home.","q3":"Sample essay"}
+			""";
 	private StudentSubmissionRepository repository;
 	private StudentSubmissionService service;
 
 	@BeforeEach
 	void setUp() {
 		repository = mock(StudentSubmissionRepository.class);
-		service = new StudentSubmissionService(repository, new ObjectMapper());
+		var mapper = new ObjectMapper();
+		service = new StudentSubmissionService(repository, mapper, mock(AttemptFinalizationService.class),
+				new AutomaticResultView(mapper, mock(GroqFeedbackClient.class)));
 	}
 
 	@Test
@@ -50,7 +62,10 @@ class StudentSubmissionServiceTests {
 				0,
 				"{\"q1\":{\"draftScore\":7.8,\"comment\":\"AI draft comment\"}}",
 				"[{\"topic\":\"Grammar\",\"accuracy\":0.75}]",
-				null
+				"waiting",
+				null,
+				QUESTIONS,
+				ANSWER_KEY
 		);
 		when(repository.findSubmissionForStudent(7L, 504L)).thenReturn(Optional.of(row));
 
@@ -68,6 +83,7 @@ class StudentSubmissionServiceTests {
 		assertNull(status.blankCount());
 		assertNull(status.publishedItemResults());
 		assertNull(status.publishedTopicAnalysis());
+		assertTrue(status.correctAnswers().isEmpty());
 	}
 
 	@Test
@@ -93,6 +109,9 @@ class StudentSubmissionServiceTests {
 				null,
 				null,
 				null,
+				"waiting",
+				null,
+				QUESTIONS,
 				null
 		);
 		when(repository.findSubmissionForStudent(7L, 506L)).thenReturn(Optional.of(row));
@@ -106,6 +125,7 @@ class StudentSubmissionServiceTests {
 		assertEquals(cutoffAt, status.cutoffAt());
 		assertEquals(submittedAt, status.submittedAt());
 		assertNull(status.publishedScore());
+		assertTrue(status.correctAnswers().isEmpty());
 	}
 
 	@Test
@@ -131,7 +151,10 @@ class StudentSubmissionServiceTests {
 				0,
 				"{\"q1\":{\"correct\":true,\"feedback\":\"Strong thesis and clear examples.\"}}",
 				"[{\"topic\":\"Coherence\",\"mastery\":\"strong\"}]",
-				gradedAt
+				"ready",
+				gradedAt,
+				QUESTIONS,
+				ANSWER_KEY
 		);
 		when(repository.findSubmissionForStudent(7L, 502L)).thenReturn(Optional.of(row));
 
@@ -147,5 +170,6 @@ class StudentSubmissionServiceTests {
 		assertEquals(gradedAt, status.gradedAt());
 		assertNotNull(status.publishedItemResults());
 		assertNotNull(status.publishedTopicAnalysis());
+		assertEquals(Map.of("q1", "A", "q2", "We went home."), status.correctAnswers());
 	}
 }

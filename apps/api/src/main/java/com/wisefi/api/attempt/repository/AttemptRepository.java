@@ -30,20 +30,20 @@ public interface AttemptRepository extends JpaRepository<AttemptEntity, Long> {
 	Optional<AttemptEntity> findByIdWithLock(@Param("id") long id);
 
 	@Query("""
-			select a from AttemptEntity a
+			select a.id from AttemptEntity a
 			where a.status = 'in_progress'
 				and a.deadlineAt is not null
 				and a.deadlineAt <= :now
 			""")
-	List<AttemptEntity> findExpiredInProgressAttempts(@Param("now") Instant now);
+	List<Long> findExpiredInProgressAttemptIds(@Param("now") Instant now);
 
 	@Query("""
-			select a from AttemptEntity a
+			select a.id from AttemptEntity a
 			where a.studentId = :studentId
 				and a.status = 'in_progress'
 				and a.deadlineAt is not null
 				and a.deadlineAt <= :now
 			""")
-	List<AttemptEntity> findExpiredInProgressAttemptsByStudentId(
+	List<Long> findExpiredInProgressAttemptIdsByStudentId(
 			@Param("studentId") long studentId, @Param("now") Instant now);
 }

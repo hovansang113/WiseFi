@@ -7,10 +7,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
+@DynamicUpdate
 @Table(name = "attempt_results")
 public class AttemptResultEntity {
 	@Id
@@ -39,9 +41,15 @@ public class AttemptResultEntity {
 	@Column(name = "graded_at")
 	private Instant gradedAt;
 
+	@Column(name = "analysis_status", nullable = false)
+	private String analysisStatus;
+
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "topic_analysis")
 	private String topicAnalysis;
+
+	@Column(name = "analyzed_at")
+	private Instant analyzedAt;
 
 	@Column(name = "review_status", nullable = false, length = 32)
 	private String reviewStatus;
@@ -59,6 +67,38 @@ public class AttemptResultEntity {
 	private Instant releasedAt;
 
 	protected AttemptResultEntity() {
+	}
+
+	public AttemptResultEntity(long attemptId, BigDecimal score, int correct, int incorrect, int blank,
+			String itemResults, Instant now, boolean hasEvidence) {
+		this.attemptId = attemptId;
+		this.gradingStatus = "ready";
+		this.score = score;
+		this.correctCount = correct;
+		this.incorrectCount = incorrect;
+		this.blankCount = blank;
+		this.itemResults = itemResults;
+		this.gradedAt = now;
+		this.analysisStatus = hasEvidence ? "queued" : "insufficient_evidence";
+		this.analyzedAt = hasEvidence ? null : now;
+		this.reviewStatus = "ai_processing";
+	}
+
+	public AttemptResultEntity(long attemptId) {
+		this.attemptId = attemptId;
+		this.gradingStatus = "failed";
+		this.analysisStatus = "waiting";
+		this.reviewStatus = "ai_processing";
+	}
+
+	public void completeAnalysis(String topicAnalysis, Instant now) {
+		this.analysisStatus = "ready";
+		this.topicAnalysis = topicAnalysis;
+		this.analyzedAt = now;
+	}
+
+	public void failAnalysis() {
+		this.analysisStatus = "failed";
 	}
 
 	public Long getAttemptId() {
@@ -93,8 +133,16 @@ public class AttemptResultEntity {
 		return gradedAt;
 	}
 
+	public String getAnalysisStatus() {
+		return analysisStatus;
+	}
+
 	public String getTopicAnalysis() {
 		return topicAnalysis;
+	}
+
+	public Instant getAnalyzedAt() {
+		return analyzedAt;
 	}
 
 	public String getReviewStatus() {

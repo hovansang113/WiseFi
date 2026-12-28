@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import com.wisefi.api.grading.service.AutomaticResultView;
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository;
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository.AssignmentHeaderRow;
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository.AssignmentOverviewRow;
@@ -29,12 +30,14 @@ import static org.mockito.Mockito.when;
 
 class TeacherSubmissionServiceTests {
 	private TeacherSubmissionRepository repository;
+	private AutomaticResultView automaticResultView;
 	private TeacherSubmissionService service;
 
 	@BeforeEach
 	void setUp() {
 		repository = mock(TeacherSubmissionRepository.class);
-		service = new TeacherSubmissionService(repository);
+		automaticResultView = mock(AutomaticResultView.class);
+		service = new TeacherSubmissionService(repository, automaticResultView);
 	}
 
 	@Test

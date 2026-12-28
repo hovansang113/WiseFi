@@ -286,6 +286,7 @@ function StudentAssignmentRoute({
         />
       ) : (
         <SubmissionStatusPage
+          key={assignmentId}
           assignmentId={assignmentId}
           initialAssignment={matchedAssignment}
           routeHints={location.state || {}}

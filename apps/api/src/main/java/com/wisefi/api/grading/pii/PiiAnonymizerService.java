@@ -20,6 +20,9 @@ public class PiiAnonymizerService {
 	private static final Pattern INLINE_EMAIL_PATTERN = Pattern.compile(
 			"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
 	);
+	private static final Pattern INLINE_PHONE_PATTERN = Pattern.compile(
+			"(?<![\\p{L}\\d])\\+?(?:\\d[ .()-]?){8,14}\\d(?![\\p{L}\\d])"
+	);
 
 	private final PiiTokenVault tokenVault;
 
@@ -28,6 +31,14 @@ public class PiiAnonymizerService {
 	}
 
 	public AnonymizedGradingJob anonymize(GradingSubmissionInput input) {
+		return anonymize(input, true);
+	}
+
+	public Map<String, String> sanitizeForFeedback(GradingSubmissionInput input) {
+		return anonymize(input, false).sanitizedAnswers();
+	}
+
+	private AnonymizedGradingJob anonymize(GradingSubmissionInput input, boolean keepIdentity) {
 		validateInput(input);
 
 		String fullName = input.studentFullName().trim();
@@ -66,23 +77,29 @@ public class PiiAnonymizerService {
 					additionalTokens
 			);
 			verifyNoResidualPii(scrubbed, email, fullName, asciiFullName);
+			if (!keepIdentity) {
+				scrubbed = INLINE_PHONE_PATTERN.matcher(scrubbed.replaceAll("\\[ANON_[A-Z0-9_]+]", "[ẩn]"))
+						.replaceAll("[ẩn]");
+			}
 			sanitizedAnswers.put(questionKey, scrubbed);
 		}
 
-		tokenVault.store(
-				correlationId,
-				new VaultIdentityRecord(
-						input.attemptId(),
-						input.assignmentId(),
-						input.studentId(),
-						fullName,
-						email,
-						studentIdToken,
-						studentNameToken,
-						studentEmailToken,
-						Map.copyOf(additionalTokens)
-				)
-		);
+		if (keepIdentity) {
+			tokenVault.store(
+					correlationId,
+					new VaultIdentityRecord(
+							input.attemptId(),
+							input.assignmentId(),
+							input.studentId(),
+							fullName,
+							email,
+							studentIdToken,
+							studentNameToken,
+							studentEmailToken,
+							Map.copyOf(additionalTokens)
+					)
+			);
+		}
 
 		return new AnonymizedGradingJob(
 				correlationId,

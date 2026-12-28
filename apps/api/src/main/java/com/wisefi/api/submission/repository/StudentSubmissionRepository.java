@@ -29,7 +29,10 @@ public interface StudentSubmissionRepository extends JpaRepository<ClassroomEnti
 			Integer blankCount,
 			String itemResultsJson,
 			String topicAnalysisJson,
-			Instant gradedAt
+			String analysisStatus,
+			Instant gradedAt,
+			String questionsJson,
+			String answerKeyJson
 	) {
 	}
 
@@ -53,7 +56,11 @@ public interface StudentSubmissionRepository extends JpaRepository<ClassroomEnti
 				res.blankCount,
 				res.itemResults,
 				res.topicAnalysis,
-				res.gradedAt
+				res.analysisStatus,
+				res.gradedAt,
+				v.questions,
+				case when att.status in ('submitted', 'timed_out') and res.gradingStatus = 'ready'
+					then v.answerKey else null end
 			)
 			from AssignmentEntity a
 			join ClassroomEntity c on c.id = a.classroomId

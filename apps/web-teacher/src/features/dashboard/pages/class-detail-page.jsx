@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
 import { SubmissionsOverviewTab } from '../../submissions/components/submissions-overview-tab.jsx'
+import { AssignmentResults } from '../../submissions/components/assignment-results.jsx'
 
 const CLASS_TABS = [
   { id: 'assignments', label: 'Bài thi & Bài tập' },
   { id: 'submissions', label: 'Bài nộp & Giám sát' },
-  { id: 'grading', label: 'Chấm & Duyệt AI' },
+  { id: 'grading', label: 'Kết quả & Nhận xét AI' },
   { id: 'progress', label: 'Tiến độ học viên' },
   { id: 'info', label: 'Thông tin lớp' },
 ]
@@ -29,9 +30,9 @@ function getBadgeProps(assignment) {
 function getActionProps(assignment) {
   switch (assignment.status) {
     case 'in_progress':
-      return { variant: 'soft', label: 'Xem bài nộp & Log →' }
+      return { variant: 'soft', label: 'Xem bài nộp →' }
     case 'pending_review':
-      return { variant: 'primary', label: 'Chấm & Duyệt AI →' }
+      return { variant: 'primary', label: 'Xem kết quả →' }
     case 'graded':
       return { variant: 'outline', label: 'Xem bài nộp →' }
     default:
@@ -59,6 +60,8 @@ function formatDescription(assignment) {
 export function ClassDetailPage({
   classroom,
   assignments = [],
+  activeTab = 'assignments',
+  onSelectTab,
   classInfo,
   students = [],
   error = false,
@@ -70,15 +73,11 @@ export function ClassDetailPage({
   onOpenExam,
   onOpenAssignmentSubmissions,
 }) {
-  const [activeTab, setActiveTab] = useState(initialTab)
+  const [assignmentId, setAssignmentId] = useState(null)
   const [qrCodeDataUri, setQrCodeDataUri] = useState(null)
   const [qrLoading, setQrLoading] = useState(false)
   const [qrError, setQrError] = useState(false)
   const [copyState, setCopyState] = useState('idle')
-
-  useEffect(() => {
-    setActiveTab(initialTab)
-  }, [initialTab, classroom?.id])
 
   useEffect(() => {
     setQrCodeDataUri(null)
@@ -146,10 +145,9 @@ export function ClassDetailPage({
     )
   }
 
-  const filteredAssignments =
-    activeTab === 'grading'
-      ? assignments.filter((a) => a.pendingReviewCount > 0)
-      : assignments
+  const viewingResults = activeTab === 'grading'
+  const selectedAssignment = assignments.find((item) => String(item.id) === String(assignmentId)) ||
+    assignments[0]
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -195,7 +193,7 @@ export function ClassDetailPage({
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => onSelectTab(tab.id)}
               className={cn(
                 'flex flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-[10px] text-[14px] font-semibold leading-[20px] transition-colors',
                 isActive
@@ -215,7 +213,7 @@ export function ClassDetailPage({
             {CLASS_TABS.find((t) => t.id === activeTab)?.label}
           </h2>
           <span className="text-[13px] font-medium text-[var(--color-text-secondary)]">
-            {activeTab === 'info' ? `${students.length} học sinh` : `${filteredAssignments.length} bài`}
+            {activeTab === 'info' ? `${students.length} học sinh` : `${assignments.length} bài`}
           </span>
         </div>
       )}
@@ -293,17 +291,23 @@ export function ClassDetailPage({
             )}
           </section>
         </div>
-      ) : filteredAssignments.length === 0 ? (
+      ) : assignments.length === 0 ? (
         <div className="rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-6 py-12 text-center">
           <p className="text-[14px] font-medium text-[var(--color-text-secondary)]">
-            {activeTab === 'grading'
-              ? 'Không có bài nộp nào đang chờ kết quả chấm trong lớp này.'
-              : 'Lớp này chưa có bài thi hoặc bài tập nào.'}
+            Lớp này chưa có bài thi hoặc bài tập nào.
           </p>
         </div>
+      ) : viewingResults ? (
+        <AssignmentResults
+          key={`${classroom.id}-${selectedAssignment.id}`}
+          classId={classroom.id}
+          assignment={selectedAssignment}
+          assignments={assignments}
+          onSelectAssignment={setAssignmentId}
+        />
       ) : (
         <section className="flex flex-col gap-3" aria-label="Danh sách bài thi và bài tập">
-          {filteredAssignments.map((assignment) => {
+          {assignments.map((assignment) => {
             const badge = getBadgeProps(assignment)
             const action = getActionProps(assignment)
             return (
@@ -323,7 +327,11 @@ export function ClassDetailPage({
                   </p>
                 </div>
 
-                <WiseFiButton variant={action.variant} className="shrink-0 self-start sm:self-auto">
+                <WiseFiButton variant={action.variant} className="shrink-0 self-start sm:self-auto"
+                  onClick={() => {
+                    setAssignmentId(assignment.id)
+                    onSelectTab('grading')
+                  }}>
                   {action.label}
                 </WiseFiButton>
               </article>

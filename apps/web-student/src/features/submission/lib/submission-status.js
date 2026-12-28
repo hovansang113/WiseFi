@@ -22,16 +22,18 @@ export function buildSubmissionViewModel(apiData, fallbackAssignment = null, rou
       rawStatus === 'auto_submitted' ||
       rawStatus === 'timed_out',
   )
+  const automaticResult = apiData?.automaticResult ?? null
 
   const teacherApproved = Boolean(
     apiData?.teacherApproved ||
-      rawStatus === 'results_available' ||
+      (!automaticResult && rawStatus === 'results_available') ||
       rawStatus === 'published' ||
       rawStatus === 'graded',
   )
 
   const isSubmitted =
     teacherApproved ||
+    automaticResult ||
     autoSubmitted ||
     rawStatus === 'submitted' ||
     Boolean(apiData?.submittedAt || routeHints?.submittedAt)
@@ -77,7 +79,7 @@ export function buildSubmissionViewModel(apiData, fallbackAssignment = null, rou
     (autoSubmitted ? submittedAt : null)
 
   // AC2: Strictly strip any draft/unapproved scores or AI draft comments until teacherApproved is true.
-  if (!teacherApproved) {
+  if (!teacherApproved && !automaticResult) {
     return {
       assignmentId: source.assignmentId ?? source.id,
       classroomId: source.classroomId ?? null,
@@ -119,12 +121,16 @@ export function buildSubmissionViewModel(apiData, fallbackAssignment = null, rou
     mode: String(source.mode || 'practice').toLowerCase() === 'exam' ? 'exam' : 'practice',
     submissionState: 'results_available',
     headlineStatus: SUBMISSION_HEADLINES.RESULTS_AVAILABLE,
-    reviewStatusMessage: 'Giáo viên đã duyệt và công bố kết quả chính thức của bạn.',
+    reviewStatusMessage: teacherApproved
+      ? 'Giáo viên đã duyệt và công bố kết quả chính thức của bạn.'
+      : '',
     autoSubmitted,
-    teacherApproved: true,
+    teacherApproved,
+    automaticResult,
+    correctAnswers: apiData?.correctAnswers ?? {},
     submittedAt,
     cutoffAt,
-    gradedAt: apiData?.gradedAt || source.gradedAt || null,
+    gradedAt: automaticResult?.gradedAt || apiData?.gradedAt || source.gradedAt || null,
     publishedScore: resolvedScore,
     correctCount: apiData?.correctCount ?? null,
     incorrectCount: apiData?.incorrectCount ?? null,

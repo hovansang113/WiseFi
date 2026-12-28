@@ -1,6 +1,9 @@
 package com.wisefi.api.submission.controller;
 
+import java.util.List;
+
 import com.wisefi.api.submission.dto.response.AssignmentSubmissionsResponse;
+import com.wisefi.api.submission.dto.response.TeacherSubmissionResultResponse;
 import com.wisefi.api.submission.dto.response.TeacherSubmissionsOverviewResponse;
 import com.wisefi.api.submission.service.TeacherSubmissionService;
 import org.springframework.http.CacheControl;
@@ -44,6 +47,17 @@ public class TeacherSubmissionController {
 		var response = submissionService.getAssignmentSubmissions(teacherId, classId, assignmentId, status)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Assignment not found."));
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+	}
+
+	@GetMapping("/{classId}/assignments/{assignmentId}/results")
+	public ResponseEntity<List<TeacherSubmissionResultResponse>> getResults(
+			@PathVariable long classId,
+			@PathVariable long assignmentId,
+			@AuthenticationPrincipal Jwt jwt) {
+		long teacherId = requireTeacherId(jwt);
+		var results = submissionService.getResults(teacherId, classId, assignmentId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Assignment not found."));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(results);
 	}
 
 	private static long requireTeacherId(Jwt jwt) {

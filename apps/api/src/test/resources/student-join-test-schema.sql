@@ -96,7 +96,12 @@ CREATE TABLE attempt_results (
     score NUMERIC(12, 3),
     graded_at TIMESTAMP(6) WITH TIME ZONE,
     analysis_status VARCHAR(32) NOT NULL DEFAULT 'waiting',
-    analyzed_at TIMESTAMP(6) WITH TIME ZONE
+    analyzed_at TIMESTAMP(6) WITH TIME ZONE,
+    review_status VARCHAR(32) NOT NULL DEFAULT 'ai_processing',
+    ai_draft_score NUMERIC(12, 3),
+    teacher_score NUMERIC(12, 3),
+    reviewed_at TIMESTAMP(6) WITH TIME ZONE,
+    released_at TIMESTAMP(6) WITH TIME ZONE
 );
 
 CREATE TABLE proctor_events (

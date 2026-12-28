@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import com.wisefi.api.attempt.entity.AttemptResultEntity;
 import com.wisefi.api.class_management.entity.ClassroomEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -74,6 +75,15 @@ public interface TeacherSubmissionRepository extends JpaRepository<ClassroomEnti
 			String eventType,
 			Instant observedAt,
 			Instant receivedAt
+	) {
+	}
+
+	record SubmissionResultRow(
+			long studentId,
+			String studentName,
+			String attemptStatus,
+			Instant submittedAt,
+			AttemptResultEntity result
 	) {
 	}
 
@@ -233,4 +243,26 @@ public interface TeacherSubmissionRepository extends JpaRepository<ClassroomEnti
 			order by pe.attemptId asc, coalesce(pe.observedAt, pe.receivedAt) asc, pe.id asc
 			""")
 	List<ProctorEventRow> findProctorEventsByAttemptIds(@Param("attemptIds") List<Long> attemptIds);
+
+	@Query("""
+			select count(a) > 0 from AssignmentEntity a
+			join ClassroomEntity c on c.id = a.classroomId
+			join UserEntity t on t.id = c.teacherId
+			where a.id = :assignmentId and c.id = :classId and t.id = :teacherId
+				and t.role = 'teacher' and t.status = 'active'
+			""")
+	boolean ownsAssignment(long teacherId, long classId, long assignmentId);
+
+	@Query("""
+			select new com.wisefi.api.submission.repository.TeacherSubmissionRepository$SubmissionResultRow(
+				u.id, u.fullName, a.status, a.submittedAt, r)
+			from AttemptEntity a
+			join ClassroomEntity c on c.id = a.classroomId
+			join UserEntity u on u.id = a.studentId
+			left join AttemptResultEntity r on r.attemptId = a.id
+			where a.assignmentId = :assignmentId and c.id = :classId and c.teacherId = :teacherId
+				and a.status in ('submitted', 'timed_out')
+			order by u.fullName, u.id
+			""")
+	List<SubmissionResultRow> findSubmitted(long teacherId, long classId, long assignmentId);
 }
