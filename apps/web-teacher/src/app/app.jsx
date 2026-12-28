@@ -11,6 +11,7 @@ import { ProfilePage } from '../features/profile/pages/profile-page.jsx'
 import { portal } from '../features/auth/portal.js'
 import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
 import { TeacherExamPage } from '../features/exams/pages/teacher-exam-page.jsx'
+import { AssignmentSubmissionsPage } from '../features/submissions/pages/assignment-submissions-page.jsx'
 
 const AppRouter = import.meta.env.MODE === 'pages' ? HashRouter : BrowserRouter
 
@@ -72,14 +73,21 @@ function TeacherDashboardRoute({
           onOpenClass={(classId) => navigate(`/classes/${classId}`)}
           onOpenCreateClass={onOpenCreateClass}
           onOpenExam={() => navigate('/exams')}
-          onOpenRecentTarget={(classId) => navigate(`/classes/${classId}`)}
+          onOpenRecentTarget={(classId) => navigate(`/classes/${classId}/submissions`)}
         />
       )}
     </TeacherShell>
   )
 }
 
-function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
+function TeacherClassDetailRoute({
+  dashboard,
+  loading,
+  loggingOut,
+  onLogout,
+  initialTab = 'assignments',
+  activeNav = 'dashboard',
+}) {
   const { classId } = useParams()
   const navigate = useNavigate()
   const [classDetail, setClassDetail] = useState(null)
@@ -124,7 +132,7 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
       classes={classes}
       selectedClass={selectedClass}
       pendingReviewCount={pendingReviewCount}
-      activeNav="dashboard"
+      activeNav={activeNav}
       breadcrumb={
         <>
           <button
@@ -135,13 +143,29 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
             Lớp học
           </button>
           <span className="text-[#cbd5e1]">/</span>
-          <span className="font-semibold text-[var(--color-text-primary)]">
-            {selectedClass?.displayCode || '...'}
-          </span>
+          {initialTab === 'submissions' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate(`/classes/${classId}`)}
+                className="cursor-pointer font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+              >
+                {selectedClass?.displayCode || '...'}
+              </button>
+              <span className="text-[#cbd5e1]">/</span>
+              <span className="font-semibold text-[var(--color-text-primary)]">
+                Bài nộp &amp; Giám sát
+              </span>
+            </>
+          ) : (
+            <span className="font-semibold text-[var(--color-text-primary)]">
+              {selectedClass?.displayCode || '...'}
+            </span>
+          )}
         </>
       }
       onNavigateDashboard={() => navigate('/dashboard')}
-      onSelectClass={(id) => navigate(`/classes/${id}`)}
+      onSelectClass={(id) => navigate(initialTab === 'submissions' ? `/classes/${id}/submissions` : `/classes/${id}`)}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -153,10 +177,73 @@ function TeacherClassDetailRoute({ dashboard, loading, loggingOut, onLogout }) {
         students={classDetail?.students || []}
         error={detailError}
         loading={loading || detailLoading}
+        initialTab={initialTab}
         onBack={() => navigate('/dashboard')}
         onRetry={() => setDetailReloadTick((tick) => tick + 1)}
         onGenerateQr={async () => (await dashboardApi.getClassInviteQr(classId)).qrCodeDataUri}
         onOpenExam={() => navigate(`/exams?classId=${classId}`)}
+        onOpenAssignmentSubmissions={(assignmentId) =>
+          navigate(`/classes/${classId}/assignments/${assignmentId}/submissions`)
+        }
+      />
+    </TeacherShell>
+  )
+}
+
+function TeacherAssignmentSubmissionsRoute({ dashboard, loggingOut, onLogout }) {
+  const { classId, assignmentId } = useParams()
+  const navigate = useNavigate()
+  const [assignmentTitle, setAssignmentTitle] = useState('')
+  const classes = dashboard?.classes || []
+  const pendingReviewCount = classes
+    .filter((c) => !c.archived)
+    .reduce((sum, c) => sum + (c.pendingReviewCount || 0), 0)
+  const selectedClass = classes.find((c) => String(c.id) === String(classId)) || null
+  const handleAssignmentLoaded = useCallback((assignment) => {
+    setAssignmentTitle(assignment?.title || '')
+  }, [])
+
+  return (
+    <TeacherShell
+      teacher={dashboard?.teacher}
+      classes={classes}
+      selectedClass={selectedClass}
+      pendingReviewCount={pendingReviewCount}
+      activeNav="submissions"
+      breadcrumb={
+        <>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="cursor-pointer font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+          >
+            Lớp học
+          </button>
+          <span className="text-[#cbd5e1]">/</span>
+          <button
+            type="button"
+            onClick={() => navigate(`/classes/${classId}/submissions`)}
+            className="cursor-pointer font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+          >
+            {selectedClass?.displayCode || '...'}
+          </button>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="truncate font-semibold text-[var(--color-text-primary)]">
+            {assignmentTitle || 'Bài nộp'}
+          </span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onSelectClass={(id) => navigate(`/classes/${id}/submissions`)}
+      onOpenProfile={() => navigate('/profile')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <AssignmentSubmissionsPage
+        classId={classId}
+        assignmentId={assignmentId}
+        onBack={() => navigate(`/classes/${classId}/submissions`)}
+        onAssignmentLoaded={handleAssignmentLoaded}
       />
     </TeacherShell>
   )
@@ -446,6 +533,29 @@ function TeacherWorkspace() {
             <TeacherClassDetailRoute
               dashboard={dashboard}
               loading={loading}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+            />
+          }
+        />
+        <Route
+          path="/classes/:classId/submissions"
+          element={
+            <TeacherClassDetailRoute
+              dashboard={dashboard}
+              loading={loading}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+              initialTab="submissions"
+              activeNav="submissions"
+            />
+          }
+        />
+        <Route
+          path="/classes/:classId/assignments/:assignmentId/submissions"
+          element={
+            <TeacherAssignmentSubmissionsRoute
+              dashboard={dashboard}
               loggingOut={loggingOut}
               onLogout={handleLogout}
             />

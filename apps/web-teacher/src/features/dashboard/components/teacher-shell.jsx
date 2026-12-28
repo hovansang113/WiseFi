@@ -71,6 +71,10 @@ export function TeacherShell({
     if (itemId === 'create' && activeNav !== 'create') {
       navigate(selectedClass && !selectedClass.archived ? `/exams?classId=${selectedClass.id}` : '/exams')
     }
+    if (itemId === 'submissions') {
+      const targetClass = selectedClass || classes.find((c) => !c.archived) || classes[0]
+      navigate(targetClass ? `/classes/${targetClass.id}/submissions` : '/dashboard')
+    }
   }
 
   return (
