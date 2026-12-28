@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
+import { SubmissionsOverviewTab } from '../../submissions/components/submissions-overview-tab.jsx'
 import { AssignmentResults } from '../../submissions/components/assignment-results.jsx'
 
 const CLASS_TABS = [
@@ -65,10 +66,12 @@ export function ClassDetailPage({
   students = [],
   error = false,
   loading,
+  initialTab = 'assignments',
   onBack,
   onRetry,
   onGenerateQr,
   onOpenExam,
+  onOpenAssignmentSubmissions,
 }) {
   const [assignmentId, setAssignmentId] = useState(null)
   const [qrCodeDataUri, setQrCodeDataUri] = useState(null)
@@ -142,7 +145,7 @@ export function ClassDetailPage({
     )
   }
 
-  const viewingResults = activeTab === 'submissions' || activeTab === 'grading'
+  const viewingResults = activeTab === 'grading'
   const selectedAssignment = assignments.find((item) => String(item.id) === String(assignmentId)) ||
     assignments[0]
 
@@ -204,16 +207,23 @@ export function ClassDetailPage({
         })}
       </div>
 
-      <div className="flex items-center justify-between">
-        <h2 className="text-[18px] font-semibold leading-[26px] text-[var(--color-text-primary)]">
-          {CLASS_TABS.find((t) => t.id === activeTab)?.label}
-        </h2>
-        <span className="text-[13px] font-medium text-[var(--color-text-secondary)]">
-          {activeTab === 'info' ? `${students.length} học sinh` : `${assignments.length} bài`}
-        </span>
-      </div>
+      {activeTab !== 'submissions' && (
+        <div className="flex items-center justify-between">
+          <h2 className="text-[18px] font-semibold leading-[26px] text-[var(--color-text-primary)]">
+            {CLASS_TABS.find((t) => t.id === activeTab)?.label}
+          </h2>
+          <span className="text-[13px] font-medium text-[var(--color-text-secondary)]">
+            {activeTab === 'info' ? `${students.length} học sinh` : `${assignments.length} bài`}
+          </span>
+        </div>
+      )}
 
-      {activeTab === 'info' ? (
+      {activeTab === 'submissions' ? (
+        <SubmissionsOverviewTab
+          classId={classroom.id}
+          onOpenAssignmentSubmissions={onOpenAssignmentSubmissions}
+        />
+      ) : activeTab === 'info' ? (
         <div className="flex flex-col gap-4">
           <section className="grid gap-4 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:grid-cols-[minmax(0,1fr)_190px]">
             <div className="grid content-start gap-3 sm:grid-cols-2">

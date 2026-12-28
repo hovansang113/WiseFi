@@ -51,6 +51,21 @@ public class AttemptResultEntity {
 	@Column(name = "analyzed_at")
 	private Instant analyzedAt;
 
+	@Column(name = "review_status", nullable = false, length = 32)
+	private String reviewStatus;
+
+	@Column(name = "ai_draft_score", precision = 12, scale = 3)
+	private BigDecimal aiDraftScore;
+
+	@Column(name = "teacher_score", precision = 12, scale = 3)
+	private BigDecimal teacherScore;
+
+	@Column(name = "reviewed_at")
+	private Instant reviewedAt;
+
+	@Column(name = "released_at")
+	private Instant releasedAt;
+
 	protected AttemptResultEntity() {
 	}
 
@@ -66,12 +81,14 @@ public class AttemptResultEntity {
 		this.gradedAt = now;
 		this.analysisStatus = hasEvidence ? "queued" : "insufficient_evidence";
 		this.analyzedAt = hasEvidence ? null : now;
+		this.reviewStatus = "ai_processing";
 	}
 
 	public AttemptResultEntity(long attemptId) {
 		this.attemptId = attemptId;
 		this.gradingStatus = "failed";
 		this.analysisStatus = "waiting";
+		this.reviewStatus = "ai_processing";
 	}
 
 	public void completeAnalysis(String topicAnalysis, Instant now) {
@@ -122,5 +139,29 @@ public class AttemptResultEntity {
 
 	public String getTopicAnalysis() {
 		return topicAnalysis;
+	}
+
+	public Instant getAnalyzedAt() {
+		return analyzedAt;
+	}
+
+	public String getReviewStatus() {
+		return reviewStatus;
+	}
+
+	public BigDecimal getAiDraftScore() {
+		return aiDraftScore;
+	}
+
+	public BigDecimal getTeacherScore() {
+		return teacherScore;
+	}
+
+	public Instant getReviewedAt() {
+		return reviewedAt;
+	}
+
+	public Instant getReleasedAt() {
+		return releasedAt;
 	}
 }

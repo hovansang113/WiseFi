@@ -251,7 +251,7 @@ class ExamSubmissionIntegrationTests {
 		String teacher = "Bearer " + setup.teacherToken();
 		String assignment = "/api/student/assignments/" + setup.assignmentId();
 		String teacherResults = "/api/teacher/classes/" + setup.classroomId() + "/assignments/"
-				+ setup.assignmentId() + "/submissions";
+				+ setup.assignmentId() + "/results";
 		when(feedback.isEnabled()).thenReturn(true);
 		when(feedback.analyze(anyList(), anyList())).thenReturn(
 				List.of(new FeedbackNote("Grammar", "Cần luyện ngữ pháp.", "Làm thêm bài chia động từ.")));

@@ -71,9 +71,13 @@ export function TeacherShell({
     if (itemId === 'create' && activeNav !== 'create') {
       navigate(selectedClass && !selectedClass.archived ? `/exams?classId=${selectedClass.id}` : '/exams')
     }
-    if (itemId === 'submissions' || itemId === 'grading') {
-      const classroom = selectedClass || classes.find((item) => !item.archived)
-      if (classroom) navigate(`/classes/${classroom.id}?tab=${itemId}`)
+    if (itemId === 'submissions') {
+      const targetClass = selectedClass || classes.find((c) => !c.archived) || classes[0]
+      navigate(targetClass ? `/classes/${targetClass.id}/submissions` : '/dashboard')
+    }
+    if (itemId === 'grading') {
+      const classroom = selectedClass || classes.find((item) => !item.archived) || classes[0]
+      if (classroom) navigate(`/classes/${classroom.id}?tab=grading`)
     }
   }
 
