@@ -142,7 +142,9 @@ public class TeacherDashboardService {
 		int pendingReviewCount = Math.toIntExact(row.pendingReviewCount());
 		int inProgressCount = Math.toIntExact(row.inProgressCount());
 		int readyCount = Math.toIntExact(row.readyCount());
-		String status = resolveAssignmentStatus(row.mode(), inProgressCount, pendingReviewCount, submittedCount, readyCount);
+		String status = row.active()
+				? resolveAssignmentStatus(row.mode(), inProgressCount, pendingReviewCount, submittedCount, readyCount)
+				: "withdrawn";
 		return new AssignmentSummary(
 				row.id(),
 				row.classroomId(),
@@ -157,7 +159,12 @@ public class TeacherDashboardService {
 				Math.toIntExact(row.tabLeaveCount()),
 				scaleScore(row.averageScore()),
 				status,
-				row.assignedAt()
+				row.assignedAt(),
+				row.monitorTab(),
+				row.monitorCamera(),
+				row.monitorFullscreen(),
+				row.active(),
+				row.startedAttemptCount()
 		);
 	}
 

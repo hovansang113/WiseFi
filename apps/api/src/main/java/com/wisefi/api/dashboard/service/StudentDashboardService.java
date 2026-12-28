@@ -144,7 +144,9 @@ public class StudentDashboardService {
 				row.getAssignedAt(),
 				row.getDueAt(),
 				row.getMonitorTab(),
-				row.getRecordingRequired()
+				row.getRecordingRequired(),
+				row.getMonitorCamera(),
+				row.getMonitorFullscreen()
 		);
 	}
 

@@ -34,6 +34,15 @@ public class AssignmentEntity {
 	@Column(name = "recording_required", nullable = false)
 	private boolean recordingRequired;
 
+	@Column(name = "monitor_camera", nullable = false)
+	private boolean monitorCamera;
+
+	@Column(name = "monitor_fullscreen", nullable = false)
+	private boolean monitorFullscreen;
+
+	@Column(name = "is_active", nullable = false)
+	private boolean active = true;
+
 	@Column(name = "due_at")
 	private Instant dueAt;
 
@@ -47,7 +56,8 @@ public class AssignmentEntity {
 	}
 
 	public AssignmentEntity(long classroomId, long examVersionId, long assignedBy, String mode,
-			Integer durationSeconds, boolean monitorTab, boolean recordingRequired, Instant dueAt, String rubric) {
+			Integer durationSeconds, boolean monitorTab, boolean recordingRequired, boolean monitorCamera,
+			boolean monitorFullscreen, Instant dueAt, String rubric) {
 		this.classroomId = classroomId;
 		this.examVersionId = examVersionId;
 		this.assignedBy = assignedBy;
@@ -55,6 +65,8 @@ public class AssignmentEntity {
 		this.durationSeconds = durationSeconds;
 		this.monitorTab = monitorTab;
 		this.recordingRequired = recordingRequired;
+		this.monitorCamera = monitorCamera;
+		this.monitorFullscreen = monitorFullscreen;
 		this.dueAt = dueAt;
 		this.rubric = rubric;
 	}
@@ -88,6 +100,26 @@ public class AssignmentEntity {
 
 	public boolean isRecordingRequired() {
 		return recordingRequired;
+	}
+
+	public boolean isMonitorCamera() {
+		return monitorCamera;
+	}
+
+	public boolean isMonitorFullscreen() {
+		return monitorFullscreen;
+	}
+
+	public boolean isActive() {
+		return active;
+	}
+
+	public void updateManagement(boolean monitorTab, boolean monitorCamera, boolean monitorFullscreen, boolean active) {
+		this.monitorTab = monitorTab;
+		this.monitorCamera = monitorCamera;
+		this.recordingRequired = monitorCamera;
+		this.monitorFullscreen = monitorFullscreen;
+		this.active = active;
 	}
 
 	public Instant getDueAt() {

@@ -46,6 +46,11 @@ public interface TeacherDashboardRepository extends JpaRepository<ClassroomEntit
 			String mode,
 			Integer durationSeconds,
 			Instant assignedAt,
+			boolean monitorTab,
+			boolean monitorCamera,
+			boolean monitorFullscreen,
+			boolean active,
+			long startedAttemptCount,
 			long submittedCount,
 			long pendingReviewCount,
 			long readyCount,
@@ -166,6 +171,12 @@ public interface TeacherDashboardRepository extends JpaRepository<ClassroomEntit
 				a.mode,
 				a.durationSeconds,
 				a.assignedAt,
+				a.monitorTab,
+				a.monitorCamera,
+				a.monitorFullscreen,
+				a.active,
+				(select count(t) from AttemptEntity t
+				 where t.assignmentId = a.id and t.startedAt is not null),
 				(select count(t) from AttemptEntity t
 				 where t.assignmentId = a.id and t.status in ('submitted', 'timed_out')),
 				(select count(t)

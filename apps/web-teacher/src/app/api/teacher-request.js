@@ -33,6 +33,7 @@ export async function teacherRequest(path, options = {}, {
       error.invalidFields = body?.invalidFields
       throw error
     }
+    if (response.status === 204 || responseType === 'none') return null
     return responseType === 'blob' ? await response.blob() : await response.json()
   } finally {
     clearTimeout(timer)

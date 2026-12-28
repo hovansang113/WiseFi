@@ -423,6 +423,12 @@ public class WritingDraftService {
 		}
 
 		AssignmentEntity assignment = assignmentOpt.get();
+		AttemptEntity attempt = attempts.findByAssignmentIdAndStudentId(assignmentId, studentId).orElse(null);
+		if (!assignment.isActive() && (attempt == null || attempt.getStartedAt() == null)) {
+			throw new WritingDraftException(
+					DraftErrorCode.ASSIGNMENT_FORBIDDEN,
+					"This assignment has been withdrawn by the teacher.");
+		}
 		ClassroomEntity classroom = classrooms.findById(assignment.getClassroomId())
 				.filter(c -> c.getArchivedAt() == null)
 				.orElseThrow(() -> new WritingDraftException(
@@ -462,7 +468,6 @@ public class WritingDraftService {
 						.map(version -> preExamService.extractWordRange(version.getExamLayout(), version.getQuestions()))
 						.orElse(new WordRange(null, null));
 
-		AttemptEntity attempt = attempts.findByAssignmentIdAndStudentId(assignmentId, studentId).orElse(null);
 		if (attempt != null && attempt.isExpired(Instant.now(clock)) && finalizationService != null) {
 			attempt = finalizationService.finalizeIfExpired(attempt.getId());
 		}

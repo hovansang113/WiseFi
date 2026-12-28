@@ -15,6 +15,8 @@ public record AssignExamRequest(
 		@Min(1) @Max(600) Integer durationMinutes,
 		Boolean monitorTab,
 		Boolean recordingRequired,
+		Boolean monitorCamera,
+		Boolean monitorFullscreen,
 		Instant dueAt,
 		@NotNull Rubric rubric) {
 

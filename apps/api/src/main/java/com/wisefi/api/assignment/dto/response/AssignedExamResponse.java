@@ -11,6 +11,8 @@ public record AssignedExamResponse(
 		Integer durationSeconds,
 		boolean monitorTab,
 		boolean recordingRequired,
+		boolean monitorCamera,
+		boolean monitorFullscreen,
 		Instant dueAt,
 	String rubric) {
 }
