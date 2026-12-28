@@ -1,8 +1,8 @@
 # Kế hoạch triển khai giám sát thi
 
 - Feature: Chống gian lận bằng ghi nhận tín hiệu để giáo viên xem xét
-- Branch: `feature/proctoring-tab-monitor`
-- Trạng thái: Phase 1–3 đã triển khai trên nhánh; Phase 3 cần reviewer pass và device pilot
+- Branch: `feature/exam-monitoring-stage-4`
+- Trạng thái: Phase 1–3 đã merge vào `main`; Phase 4 đang triển khai theo codebase hiện tại
 - Figma tham khảo: [WiseFi AI Feedback — MVP v0.1](https://www.figma.com/design/IAbTjTmGgZV9xJoc3N3XxC/WiseFi-AI-Feedback-%E2%80%94-MVP-v0.1--UI---Design-System-?node-id=2-2)
 - Student workspace: `ST-07 · Student Writing Workspace` (`71:445`)
 
@@ -12,10 +12,13 @@ Ghi nhận tín hiệu tab/camera có thể cần giáo viên rà soát. Tín hi
 
 ## Hiện trạng trong repo
 
-- Student app có route `/assignments/:assignmentId/*`; phần pre-exam/editor hiện là placeholder handoff.
-- Assignment đang làm lấy `attemptId` và status từ student dashboard data.
+- Teacher giao đề qua `POST /api/teacher/exams/versions/{id}/assignments`; dialog hiện có cờ `monitorTab` và `recordingRequired` (UI đang dùng cờ sau làm yêu cầu camera).
+- Student pre-exam lấy `cameraRequired` từ `recording_required`, kiểm tra quyền camera trước khi bắt đầu; app dừng track trước khi mở editor và yêu cầu học sinh bật camera lại ở editor.
+- `useExamTabMonitoring` hiện luôn yêu cầu resume khi rời fullscreen trong mọi exam attempt; Phase 4 sẽ tách fullscreen theo cờ assignment riêng.
 - MySQL đã có `attempts` và `proctor_events`; event schema hiện gồm `tab_hidden`, `tab_visible`, `share_granted`, `share_stopped`, `share_interrupted`.
-- Chưa có proctor event API đã xác nhận. FE mock adapter chỉ ghi cục bộ trong dev và không đại diện dữ liệu server.
+- Chưa có proctor event API. FE tab/camera/face adapters hiện chỉ ghi cục bộ trong dev.
+- Face Landmarker hiện chỉ phát face absent/multiple faces; output facial transformation matrix chưa bật, chưa có head-turn/gaze signals.
+- Không có Cloudinary SDK/service config trong API.
 - Figma link mở teacher page; frame student liên quan là ST-07. Monitoring UI không phụ thuộc editor implementation.
 
 ## Các phase
@@ -44,11 +47,15 @@ Ghi nhận tín hiệu tab/camera có thể cần giáo viên rà soát. Tín hi
 - Cleanup animation frame, camera listeners và FaceLandmarker khi tắt consent, đổi attempt hoặc unmount.
 - Pilot thiết bị/ánh sáng và đánh giá false positive; chưa làm gaze detection.
 
-### Phase 4 — Backend persistence và authorization
+### Phase 4 — Assignment settings, event persistence và still evidence
 
-- Tạo migration mới cho event types/fields; đồng bộ trigger/check constraints và JPA entity.
-- Thêm DTO/controller/service/repository, validate attempt state/config, dedupe và rate/metadata bounds.
-- Backend suy ra student từ principal; teacher chỉ đọc assignment được giao.
+- Thêm assignment-level `monitor_camera` và `monitor_fullscreen` trong dialog giao đề; migrate legacy `recording_required` camera setting sang `monitor_camera`, không dùng recording path cho video.
+- Chỉ yêu cầu fullscreen nếu assignment bật; camera-required tiếp tục được xác nhận trong pre-exam và yêu cầu bật lại khi editor mở.
+- Thêm API lưu event có owner/active-exam/config checks, idempotency và allowlist; lưu received/observed timestamp.
+- Ghi camera, fullscreen, absent/multiple people, head-turn và gaze-away transition events. Dùng threshold/hysteresis, không kết luận gian lận.
+- Khi nhiều người được xác nhận, chụp bounded still evidence và upload qua backend tới Cloudinary authenticated assets; chỉ lưu public ID/metadata. Không lưu hoặc upload video.
+- Thêm env vars `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`; không commit secrets. Nếu chưa cấu hình, event logging tiếp tục nhưng evidence upload báo unavailable.
+- Teacher assignment access is authorized at write time; event/image review UI and retention remain Phase 5.
 
 ### Phase 5 — Teacher review và rollout
 
@@ -66,3 +73,6 @@ Ghi nhận tín hiệu tab/camera có thể cần giáo viên rà soát. Tín hi
 | DB trigger chưa nhận event mới | Migration/trigger/entity/API cùng release. |
 | UI teammate thay editor | Hook/service/notice độc lập, ghép qua props. |
 
+# Implementation status (2026-12-25)
+
+Phase 4 implementation is complete and the independent second-pass review approved it. The acceptance criteria and test/build results are recorded in `report.md`. Cloudinary credentials still need to be set in the runtime environment before evidence images can upload; varied-device/lighting pilot, teacher review UI, and retention policy remain follow-ups.
