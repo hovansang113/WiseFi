@@ -78,8 +78,8 @@ export function ProctoringCameraControl({ camera }) {
           autoPlay
           muted
           playsInline
-          aria-label="Xem trước camera trong bài thi"
-          className="mt-3 aspect-video w-full max-w-[360px] scale-x-[-1] rounded-[8px] bg-slate-900 object-cover"
+          aria-hidden="true"
+          className="hidden"
         />
       )}
       <ProctoringFaceSignals camera={camera} videoRef={videoRef} />
