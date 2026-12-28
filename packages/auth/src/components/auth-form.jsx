@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@wisefi/ui/components/button'
+import { isApiPreview } from '../api/api-fetch.js'
 
 const fieldLabels = { fullName: 'họ và tên', email: 'email', password: 'mật khẩu' }
 
@@ -24,7 +25,7 @@ export function AuthForm({ mode = 'login', portal, initialEmail = '', onSubmit }
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (pending) return
+    if (pending || isApiPreview) return
     const form = new FormData(event.currentTarget)
     const credentials = {
       email: form.get('email').trim(),
@@ -47,18 +48,21 @@ export function AuthForm({ mode = 'login', portal, initialEmail = '', onSubmit }
 
   return (
     <form className="auth-form" onSubmit={handleSubmit} aria-busy={pending}>
+      {isApiPreview && (
+        <p className="auth-message" role="status">Bản xem giao diện. Tài khoản sẽ dùng được sau khi kết nối máy chủ WiseFi.</p>
+      )}
       {isRegistration && (
         <div className="auth-field">
           <label htmlFor="auth-full-name">Họ và tên</label>
           <input id="auth-full-name" name="fullName" placeholder="Nguyễn Văn An" autoComplete="name"
-            required maxLength={200} aria-invalid={invalidFields.includes('fullName')} />
+            required readOnly={isApiPreview} maxLength={200} aria-invalid={invalidFields.includes('fullName')} />
         </div>
       )}
 
       <div className="auth-field">
         <label htmlFor="auth-email">{portal.emailLabel}</label>
         <input id="auth-email" name="email" type="email" placeholder={portal.emailExample}
-          defaultValue={initialEmail} autoComplete="username" required maxLength={254}
+          defaultValue={initialEmail} autoComplete="username" required readOnly={isApiPreview} maxLength={254}
           aria-invalid={invalidFields.includes('email')} />
       </div>
 
@@ -68,7 +72,7 @@ export function AuthForm({ mode = 'login', portal, initialEmail = '', onSubmit }
           <input id="auth-password" name="password" type={showPassword ? 'text' : 'password'}
             placeholder={isRegistration ? 'Tối thiểu 15 ký tự' : 'Nhập mật khẩu'}
             autoComplete={isRegistration ? 'new-password' : 'current-password'}
-            required minLength={isRegistration ? 15 : undefined} maxLength={128}
+            required readOnly={isApiPreview} minLength={isRegistration ? 15 : undefined} maxLength={128}
             aria-invalid={invalidFields.includes('password')} />
           <button className="auth-password-toggle" type="button"
             aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
@@ -87,7 +91,7 @@ export function AuthForm({ mode = 'login', portal, initialEmail = '', onSubmit }
 
       {error && <p className="auth-message auth-message--error" role="alert">{errorMessage(error, isRegistration)}</p>}
 
-      <Button className="auth-submit" type="submit" disabled={pending}>
+      <Button className="auth-submit" type="submit" disabled={pending || isApiPreview}>
         {pending ? 'Đang xử lý…' : isRegistration ? 'Tạo tài khoản' : 'Đăng nhập'}
         {!pending && <span aria-hidden="true">→</span>}
       </Button>

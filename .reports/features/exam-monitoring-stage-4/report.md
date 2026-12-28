@@ -46,7 +46,7 @@ Implemented assignment-level camera and fullscreen settings, student-side camera
 | M | `apps/api/src/main/java/com/wisefi/api/assignment/**` | Assignment camera/fullscreen settings and persistence. |
 | M | `apps/api/src/main/java/com/wisefi/api/dashboard/**`, `apps/api/src/main/java/com/wisefi/api/pre_exam/**` | Return monitor settings to student dashboard and pre-exam APIs. |
 | A/M | `apps/api/src/main/java/com/wisefi/api/proctor/**` | Student event/evidence APIs, DTOs, persistence, validation, authorization and Cloudinary storage. |
-| A | `apps/api/src/main/resources/db/migration/V11__add_proctor_monitoring_schema.sql` | Assignment/event/evidence schema, constraints and monitor-aware trigger. |
+| A | `apps/api/src/main/resources/db/migration/V15__add_proctor_monitoring_schema.sql` | Assignment/event/evidence schema, constraints and monitor-aware trigger. |
 | M/A | `apps/api/src/test/java/com/wisefi/api/proctor/**`, pre-exam test files and `apps/api/src/test/resources/*-test-schema.sql` | Proctor service tests and existing fixture schema updates. |
 | M | `apps/web-teacher/src/features/exams/pages/teacher-exam-page.jsx` | Per-assignment camera and fullscreen options. |
 | M/A | `apps/web-student/src/app/app.jsx`, `apps/web-student/src/features/pre-exam/**`, `apps/web-student/src/features/proctoring/**`, `apps/web-student/.env.example` | Camera/fullscreen gates, API delivery, transition signals, still evidence capture and disclosure/configuration. |
@@ -148,7 +148,7 @@ Implemented assignment-level camera and fullscreen settings, student-side camera
 | M | `apps/api/src/main/java/com/wisefi/api/assignment/**` | Cấu hình camera/toàn màn hình và lưu vào assignment. |
 | M | `apps/api/src/main/java/com/wisefi/api/dashboard/**`, `apps/api/src/main/java/com/wisefi/api/pre_exam/**` | Trả cấu hình giám sát trong API dashboard và chuẩn bị thi. |
 | A/M | `apps/api/src/main/java/com/wisefi/api/proctor/**` | API sự kiện/ảnh bằng chứng phía học sinh, DTO, lưu trữ, kiểm tra dữ liệu, phân quyền và Cloudinary. |
-| A | `apps/api/src/main/resources/db/migration/V11__add_proctor_monitoring_schema.sql` | Cập nhật schema assignment/sự kiện/ảnh, các ràng buộc và trigger theo cấu hình giám sát. |
+| A | `apps/api/src/main/resources/db/migration/V15__add_proctor_monitoring_schema.sql` | Cập nhật schema assignment/sự kiện/ảnh, các ràng buộc và trigger theo cấu hình giám sát. |
 | M/A | `apps/api/src/test/java/com/wisefi/api/proctor/**`, test chuẩn bị thi và `apps/api/src/test/resources/*-test-schema.sql` | Thêm test service giám sát và cập nhật schema fixture hiện có. |
 | M | `apps/web-teacher/src/features/exams/pages/teacher-exam-page.jsx` | Thêm lựa chọn camera và toàn màn hình theo từng assignment. |
 | M/A | `apps/web-student/src/app/app.jsx`, `apps/web-student/src/features/pre-exam/**`, `apps/web-student/src/features/proctoring/**`, `apps/web-student/.env.example` | Chặn tiếp tục khi camera/toàn màn hình bị gián đoạn, gửi API, phát hiện tín hiệu chuyển trạng thái, chụp ảnh tĩnh và hiển thị thông tin/cấu hình. |

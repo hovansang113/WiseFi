@@ -48,7 +48,7 @@ Added eye contour analysis using the existing MediaPipe Face Landmarker output. 
 | M | `apps/api/src/main/java/com/wisefi/api/proctor/service/TeacherProctorReviewService.java` | Allows filtering by eye event type. |
 | M | `apps/api/src/main/java/com/wisefi/api/proctor/repository/TeacherProctorReviewRepository.java` | Counts sustained eye anomalies per student. |
 | M | `apps/web-teacher/src/features/proctoring/pages/teacher-proctor-review-page.jsx` | Labels eye monitoring events for teachers. |
-| A | `apps/api/src/main/resources/db/migration/V15__add_exam_eye_monitoring_events.sql` | Adds allowed event types and assignment-gated trigger handling. |
+| A | `apps/api/src/main/resources/db/migration/V19__add_exam_eye_monitoring_events.sql` | Adds allowed event types and assignment-gated trigger handling. |
 | M | `apps/web-student/.env.example` | Documents the eye-closed duration threshold. |
 | A/M | `spec/features/exam-eye-detection.md`, `spec/INDEX.md` | Adds feature behavior and limitations to the spec index. |
 
@@ -85,7 +85,7 @@ Added eye contour analysis using the existing MediaPipe Face Landmarker output. 
 
 ## Open items / follow-ups
 
-- Apply `V15__add_exam_eye_monitoring_events.sql` through the normal Flyway path.
+- Apply `V19__add_exam_eye_monitoring_events.sql` through the normal Flyway path.
 - Pilot on varied cameras, lighting, glasses, and face angles; adjust `eyeOpenRatio` and duration threshold if false positives are frequent.
 - Eye events remain signals for teacher review and do not automatically establish intent.
 
@@ -107,7 +107,7 @@ Added eye contour analysis using the existing MediaPipe Face Landmarker output. 
 
 - 19 test frontend pass; build cả web-student và web-teacher pass.
 - `docker compose build api` pass, gồm compile Java và đóng gói `bootJar`.
-- Đã thêm migration `V15`; cần áp dụng qua Flyway khi triển khai.
+- Đã thêm migration `V19`; cần áp dụng qua Flyway khi triển khai.
 - Cần chạy pilot với nhiều loại camera/ánh sáng/kính để kiểm tra false positive.
 
 

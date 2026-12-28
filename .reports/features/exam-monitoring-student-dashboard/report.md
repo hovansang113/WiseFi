@@ -43,7 +43,7 @@
 | A | `.reports/features/exam-monitoring-student-dashboard/acceptance-criteria.md` | Bilingual AC1–AC8. |
 | A | `.reports/features/exam-monitoring-student-dashboard/report.md` | This report, following report template sections. |
 | M/A | `apps/api/src/main/java/com/wisefi/api/proctor/{controller,dto,repository,service}/...` | Teacher roster/status endpoint, student filter, event validation and status mapping. |
-| A | `apps/api/src/main/resources/db/migration/V14__add_focus_monitoring_events.sql` | Adds focus event types and aligns DB trigger with assignment flags. |
+| A | `apps/api/src/main/resources/db/migration/V18__add_focus_monitoring_events.sql` | Adds focus event types and aligns DB trigger with assignment flags. |
 | M | `apps/web-student/src/features/pre-exam/...` | Assignment-specific camera/fullscreen pre-check and consent gates. |
 | M | `apps/web-student/src/features/proctoring/{proctoring-tab-events.js,proctoring-tab-adapter.js,use-exam-tab-monitoring.js}` | Tab/focus/fullscreen event transition timing and delivery. |
 | M | `apps/web-student/src/app/app.jsx` | Enforces camera/fullscreen only when enabled on the assignment. |
@@ -100,7 +100,7 @@
 
 ## Open items / follow-ups
 
-- Apply `V14__add_focus_monitoring_events.sql` through the normal Flyway deployment path; do not edit old applied migration checksums.
+- Apply `V18__add_focus_monitoring_events.sql` through the normal Flyway deployment path; do not edit old applied migration checksums.
 - Confirm whether multiple-face still images remain allowed under AC8. Current behavior follows the earlier image-evidence requirement and stores no video.
 - If precise external-app or split-screen identification is required, a browser-only implementation cannot satisfy it; choose an explicitly supported native/proctoring capability.
 - Run the focused backend tests in an environment with the configured Gradle distribution available.
@@ -124,7 +124,7 @@
 - Review độc lập: không còn lỗi chặn trong các đường đi đã triển khai; AC5/AC8 còn giới hạn nghiệp vụ/nền tảng như nêu trên.
 - Frontend: 15 test Node pass; build web-student và web-teacher pass.
 - Backend: chưa chạy được do Gradle wrapper cần tải distribution nhưng môi trường từ chối kết nối mạng.
-- Migration mới: `V14__add_focus_monitoring_events.sql`; cần chạy qua Flyway khi triển khai.
+- Migration mới: `V18__add_focus_monitoring_events.sql`; cần chạy qua Flyway khi triển khai.
 
 ## Việc còn lại
 

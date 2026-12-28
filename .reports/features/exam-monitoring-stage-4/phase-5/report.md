@@ -44,7 +44,7 @@ Added teacher-scoped, paginated proctor event review by assignment, event/time f
 | A | `apps/api/src/main/java/com/wisefi/api/proctor/service/TeacherProctorReviewService.java` | Authorization, filters, bounded pagination, evidence access, and auditing. |
 | A | `apps/api/src/main/java/com/wisefi/api/proctor/repository/TeacherProctorReviewRepository.java`, review DTOs, audit entity/repository | Assignment-scoped read model and evidence access audit. |
 | M | `apps/api/src/main/java/com/wisefi/api/proctor/service/CloudinaryEvidenceStorage.java`, `apps/api/src/main/resources/application.properties` | Five-minute authenticated private-download link generation and review feature flag. |
-| A | `apps/api/src/main/resources/db/migration/V12__proctor_teacher_review_access_audit.sql` | Audit table for evidence access outcomes. |
+| A | `apps/api/src/main/resources/db/migration/V16__proctor_teacher_review_access_audit.sql` | Audit table for evidence access outcomes. |
 | A | `apps/api/src/test/java/com/wisefi/api/proctor/service/TeacherProctorReviewServiceTests.java`, `controller/TeacherProctorReviewControllerTests.java` | Timeline, filters, ownership, access expiry, audit, and page-size tests. |
 | A | `apps/web-teacher/src/features/proctoring/api/proctor-review-api.js`, `pages/teacher-proctor-review-page.jsx` | Timeline filters, pagination, signal display, and expiring evidence viewer. |
 | M | `apps/web-teacher/src/app/app.jsx`, `apps/web-teacher/src/features/dashboard/api/dashboard-api.js`, `apps/web-teacher/src/features/dashboard/pages/class-detail-page.jsx` | Route integration and entry point from exam assignment details. |
@@ -126,7 +126,7 @@ Added teacher-scoped, paginated proctor event review by assignment, event/time f
 | A | `apps/api/src/main/java/com/wisefi/api/proctor/service/TeacherProctorReviewService.java` | Phân quyền, lọc, phân trang giới hạn, cấp quyền ảnh và audit. |
 | A | `apps/api/src/main/java/com/wisefi/api/proctor/repository/TeacherProctorReviewRepository.java`, DTO và audit entity/repository | Read model theo assignment và bảng audit truy cập ảnh. |
 | M | `apps/api/src/main/java/com/wisefi/api/proctor/service/CloudinaryEvidenceStorage.java`, `apps/api/src/main/resources/application.properties` | Tạo private-download link authenticated hết hạn sau 5 phút và cờ bật/tắt review. |
-| A | `apps/api/src/main/resources/db/migration/V12__proctor_teacher_review_access_audit.sql` | Bảng audit kết quả truy cập ảnh. |
+| A | `apps/api/src/main/resources/db/migration/V16__proctor_teacher_review_access_audit.sql` | Bảng audit kết quả truy cập ảnh. |
 | A | Test service/controller `TeacherProctorReview*Tests.java` | Kiểm tra timeline, filters, ownership, hạn link, audit và giới hạn trang. |
 | A | `apps/web-teacher/src/features/proctoring/api/proctor-review-api.js`, `pages/teacher-proctor-review-page.jsx` | Bộ lọc, phân trang, hiển thị tín hiệu và trình xem ảnh link hết hạn. |
 | M | `apps/web-teacher/src/app/app.jsx`, `apps/web-teacher/src/features/dashboard/api/dashboard-api.js`, `apps/web-teacher/src/features/dashboard/pages/class-detail-page.jsx` | Route và nút vào màn hình review từ chi tiết bài thi/lớp. |

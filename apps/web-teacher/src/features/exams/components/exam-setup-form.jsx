@@ -3,16 +3,18 @@ import { WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import iconDocument from '../../dashboard/assets/icon-submissions.svg'
 import { EXAM_MODES } from '../exam-modes.js'
 import { ExamListeningFields, isValidListeningFile, LISTENING_FILE_ERROR } from './exam-listening-fields.jsx'
+import { ExamWritingCriteria } from './exam-writing-criteria.jsx'
 
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 const MAX_FILE_SIZE = 5 * 1024 * 1024
 
 export function ExamSetupForm({
   format, onChangeFormat, classes, selectedClass, onSelectClass, classesLoading, classesError,
-  onRetryClasses, busy, generating, onGenerate,
+  onRetryClasses, busy, generating, onGenerate, writingLibrary,
 }) {
   const [file, setFile] = useState(null)
   const [listeningFile, setListeningFile] = useState(null)
+  const [writingCriteria, setWritingCriteria] = useState([])
   const [fileError, setFileError] = useState('')
   const [formError, setFormError] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -63,7 +65,11 @@ export function ExamSetupForm({
         ...(selectedClass ? { className: (selectedClass.displayCode || selectedClass.name).slice(0, 100) } : {}),
         centerName: fields.get('centerName').trim(),
         ...(isExam
-          ? { examCode: fields.get('examCode').trim(), essayWordCount: Number(fields.get('essayWords')) }
+          ? {
+              examCode: fields.get('examCode').trim(),
+              essayWordCount: Number(fields.get('essayWords')),
+              writingCriteria: writingCriteria.map((criterion) => criterion.trim()).filter(Boolean),
+            }
           : duration ? { durationMinutes: Number(duration) } : {}),
       },
     }, {
@@ -145,6 +151,7 @@ export function ExamSetupForm({
               </label>
             </div>
           )}
+          {isExam && <ExamWritingCriteria criteria={writingCriteria} onChange={setWritingCriteria} library={writingLibrary} />}
         </fieldset>
       </section>
 

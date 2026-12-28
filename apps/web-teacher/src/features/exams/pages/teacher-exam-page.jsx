@@ -4,6 +4,7 @@ import iconCreate from '../../dashboard/assets/icon-create.svg'
 import { examsApi } from '../api/exams-api.js'
 import { ExamPreview } from '../components/exam-preview.jsx'
 import { ExamSetupForm } from '../components/exam-setup-form.jsx'
+import { useWritingCriteria } from '../hooks/use-writing-criteria.js'
 import { EXAM_MODES } from '../exam-modes.js'
 import './teacher-exam-page.css'
 
@@ -41,6 +42,7 @@ export function TeacherExamPage({
   const preview = useRef(null)
   const librarySection = useRef(null)
   const feedback = useRef(null)
+  const writingLibrary = useWritingCriteria()
   const mode = EXAM_MODES[format]
 
   useEffect(() => {
@@ -159,7 +161,8 @@ export function TeacherExamPage({
 
       <ExamSetupForm format={format} onChangeFormat={setFormat} classes={classes} selectedClass={selectedClass}
         onSelectClass={onSelectClass} classesLoading={classesLoading} classesError={classesError}
-        onRetryClasses={onRetryClasses} busy={Boolean(action)} generating={action === 'generate'} onGenerate={generate} />
+        onRetryClasses={onRetryClasses} busy={Boolean(action)} generating={action === 'generate'} onGenerate={generate}
+        writingLibrary={writingLibrary} />
       {action === 'generate' && (
         <p className="exam-notice exam-notice--progress" role="status">
           Đang soạn câu hỏi và đáp án. Đề thi 41 câu có thể cần thêm thời gian.
@@ -170,7 +173,7 @@ export function TeacherExamPage({
       {draft && (
         <div className="exam-stack exam-scroll-target" ref={preview}>
           {renderNotice(true)}
-          <ExamPreview draft={draft} editing={editing} dirty={dirty} action={action}
+          <ExamPreview draft={draft} editing={editing} dirty={dirty} action={action} writingLibrary={writingLibrary}
             onToggleEditing={() => setEditing((current) => !current)}
             onChange={(content) => {
               setDraft((current) => ({ ...current, content }))

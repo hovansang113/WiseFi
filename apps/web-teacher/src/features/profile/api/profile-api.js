@@ -1,3 +1,5 @@
+import { apiFetch } from '@wisefi/auth/api-fetch'
+
 const REQUEST_TIMEOUT_MS = 5000
 const TEACHER_AUTH_STORAGE_KEY = 'wisefi.auth.teacher'
 
@@ -21,7 +23,7 @@ async function request(path = '', options = {}) {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     }
-    const response = await fetch(`/api/users/me${path}`, {
+    const response = await apiFetch(`/api/users/me${path}`, {
       ...options,
       headers,
       signal: controller.signal,

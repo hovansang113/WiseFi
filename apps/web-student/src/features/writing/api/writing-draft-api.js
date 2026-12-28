@@ -1,3 +1,4 @@
+import { apiFetch } from '@wisefi/auth/api-fetch'
 import { writingDraftMockAdapter } from './writing-draft-mock.js'
 
 const REQUEST_TIMEOUT_MS = 5000
@@ -28,7 +29,7 @@ async function requestAssignment(assignmentId, suffix, options = {}, audioRespon
   const timer = setTimeout(() => controller.abort(), audioResponse ? 30_000 : REQUEST_TIMEOUT_MS)
   try {
     const token = getAuthToken()
-    const response = await fetch(`/api/student/assignments/${assignmentId}/${suffix}`, {
+    const response = await apiFetch(`/api/student/assignments/${assignmentId}/${suffix}`, {
       ...options,
       headers: {
         Accept: audioResponse ? 'audio/*, application/problem+json' : 'application/json',

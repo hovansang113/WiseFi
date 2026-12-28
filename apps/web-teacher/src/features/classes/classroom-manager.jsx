@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '@wisefi/auth'
+import { apiFetch } from '@wisefi/auth/api-fetch'
 import './classroom-manager.css'
 import mark from './assets/wise-fi-mark.svg'
 import chevron from './assets/chevron-down.svg'
@@ -14,7 +16,7 @@ import bell from './assets/bell.svg'
 import addClass from './assets/add-class.svg'
 
 async function request(path, token, options = {}) {
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     ...options,
     headers: { Accept: 'application/json', Authorization: `Bearer ${token}`,
       ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
@@ -89,7 +91,7 @@ export function ClassroomManager() {
         </a>)}
       </nav>
       <div className="nav-caption library-caption">THƯ VIỆN</div>
-      <nav className="classroom-nav"><a href="#" onClick={(e) => e.preventDefault()}><img src={rubric} alt="" />Tiêu chí</a><a href="#" onClick={(e) => e.preventDefault()}><img src={bars} alt="" />Tiến độ học viên</a></nav>
+      <nav className="classroom-nav"><Link to="/writing-criteria"><img src={rubric} alt="" />Tiêu chí</Link><a href="#" onClick={(e) => e.preventDefault()}><img src={bars} alt="" />Tiến độ học viên</a></nav>
       <button className="sidebar-logout" onClick={signOut}><img src={logoutIcon} alt="" />Đăng xuất</button>
     </aside>
 

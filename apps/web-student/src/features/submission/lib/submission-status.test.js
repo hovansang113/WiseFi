@@ -20,6 +20,7 @@ test('AC1 & AC2: manual submission displays Successfully Submitted, Waiting for 
     aiScore: 7.9,
     correctCount: 14,
     publishedItemResults: { q1: { draft: 'LEAK' } },
+    correctAnswers: { q1: 'A' },
   })
 
   assert.equal(vm.submissionState, 'submitted')
@@ -29,6 +30,7 @@ test('AC1 & AC2: manual submission displays Successfully Submitted, Waiting for 
   assert.equal(vm.publishedScore, null)
   assert.equal(vm.correctCount, null)
   assert.equal(vm.publishedItemResults, null)
+  assert.equal(vm.correctAnswers, undefined)
   assert.equal(JSON.stringify(vm).includes('7.9'), false)
   assert.equal(JSON.stringify(vm).includes('LEAK'), false)
 })
@@ -78,4 +80,32 @@ test('AC4: teacher approval transitions state to Results Available and exposes p
   assert.equal(vm.publishedScore, 8.5)
   assert.equal(vm.correctCount, 8)
   assert.deepEqual(vm.publishedItemResults, { q1: { feedback: 'Great job' } })
+})
+
+test('automatic scoring appears immediately and keeps the auto-submit timestamp', () => {
+  const automaticResult = {
+    score: 5,
+    correctCount: 1,
+    incorrectCount: 1,
+    blankCount: 2,
+    gradedAt: '2026-12-24T05:00:01Z',
+    analysisStatus: 'queued',
+  }
+  const vm = buildSubmissionViewModel({
+    assignmentId: 506,
+    submissionState: 'results_available',
+    teacherApproved: false,
+    autoSubmitted: true,
+    cutoffAt: '2026-12-24T05:00:00Z',
+    automaticResult,
+    correctAnswers: { q1: 'A' },
+  })
+
+  assert.equal(vm.submissionState, 'results_available')
+  assert.equal(vm.teacherApproved, false)
+  assert.equal(vm.autoSubmitted, true)
+  assert.equal(vm.cutoffAt, '2026-12-24T05:00:00Z')
+  assert.equal(vm.gradedAt, automaticResult.gradedAt)
+  assert.deepEqual(vm.automaticResult, automaticResult)
+  assert.deepEqual(vm.correctAnswers, { q1: 'A' })
 })

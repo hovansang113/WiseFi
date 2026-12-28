@@ -16,7 +16,7 @@ const NAV_TEACHING = [
   { id: 'dashboard', label: 'Lớp học', icon: iconDashboard },
   { id: 'create', label: 'Tạo đề', icon: iconCreate },
   { id: 'submissions', label: 'Bài nộp & Giám sát', icon: iconSubmissions },
-  { id: 'grading', label: 'Chấm & Duyệt AI', icon: iconGrading },
+  { id: 'grading', label: 'Kết quả & Nhận xét AI', icon: iconGrading },
 ]
 
 const NAV_LIBRARY = [
@@ -70,6 +70,21 @@ export function TeacherShell({
     }
     if (itemId === 'create' && activeNav !== 'create') {
       navigate(selectedClass && !selectedClass.archived ? `/exams?classId=${selectedClass.id}` : '/exams')
+    }
+    if (itemId === 'submissions') {
+      const targetClass = selectedClass || classes.find((c) => !c.archived) || classes[0]
+      navigate(targetClass ? `/classes/${targetClass.id}/submissions` : '/dashboard')
+    }
+    if (itemId === 'grading') {
+      const classroom = selectedClass || classes.find((item) => !item.archived) || classes[0]
+      if (classroom) navigate(`/classes/${classroom.id}?tab=grading`)
+    }
+    if (itemId === 'rubrics' && activeNav !== 'rubrics') {
+      navigate('/writing-criteria')
+    }
+    if (itemId === 'reports') {
+      const classroom = selectedClass || classes.find((item) => !item.archived) || classes[0]
+      navigate(classroom ? `/classes/${classroom.id}?tab=progress` : '/dashboard')
     }
   }
 
@@ -143,6 +158,7 @@ export function TeacherShell({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => handleNavClick(item.id)}
                   className={cn(
                     'flex w-full cursor-pointer items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-left text-[13px] transition-colors',

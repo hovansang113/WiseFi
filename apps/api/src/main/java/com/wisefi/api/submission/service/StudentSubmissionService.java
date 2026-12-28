@@ -3,12 +3,16 @@ package com.wisefi.api.submission.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import com.wisefi.api.attempt.repository.AttemptResultRepository;
 import com.wisefi.api.attempt.service.AttemptFinalizationService;
+import com.wisefi.api.grading.dto.AutomaticResult;
+import com.wisefi.api.grading.service.AutomaticResultView;
 import com.wisefi.api.submission.dto.response.StudentSubmissionStatusResponse;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
@@ -33,39 +37,61 @@ public class StudentSubmissionService {
 	private final StudentSubmissionRepository repository;
 	private final ObjectMapper mapper;
 	private final AttemptFinalizationService finalizationService;
+	private final AutomaticResultView automaticResultView;
+	private final AttemptResultRepository attemptResultRepository;
 
-	public StudentSubmissionService(StudentSubmissionRepository repository, ObjectMapper mapper) {
-		this(repository, mapper, null);
+	public StudentSubmissionService(
+			StudentSubmissionRepository repository,
+			ObjectMapper mapper,
+			AttemptFinalizationService finalizationService,
+			AutomaticResultView automaticResultView) {
+		this(repository, mapper, finalizationService, automaticResultView, null);
 	}
 
 	@Autowired
 	public StudentSubmissionService(
 			StudentSubmissionRepository repository,
 			ObjectMapper mapper,
-			AttemptFinalizationService finalizationService) {
+			AttemptFinalizationService finalizationService,
+			AutomaticResultView automaticResultView,
+			AttemptResultRepository attemptResultRepository) {
 		this.repository = repository;
 		this.mapper = mapper;
 		this.finalizationService = finalizationService;
+		this.automaticResultView = automaticResultView;
+		this.attemptResultRepository = attemptResultRepository;
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional
 	public Optional<StudentSubmissionStatusResponse> getSubmissionStatus(long studentId, long assignmentId) {
-		if (finalizationService != null) {
-			finalizationService.finalizeExpiredForStudent(studentId);
-		}
+		finalizationService.finalizeExpiredForStudent(studentId);
 		return repository.findSubmissionForStudent(studentId, assignmentId)
-				.map(this::toStatusResponse);
+				.map(row -> {
+					var response = toStatusResponse(row);
+					if ("results_available".equals(response.submissionState())
+							&& response.attemptId() != null
+							&& attemptResultRepository != null) {
+						attemptResultRepository.markResultsViewedIfUnset(response.attemptId(), Instant.now());
+					}
+					return response;
+				});
 	}
 
 	StudentSubmissionStatusResponse toStatusResponse(SubmissionRow row) {
 		String attemptStatus = row.attemptStatus();
 		boolean isTimedOut = "timed_out".equalsIgnoreCase(attemptStatus);
 		boolean isSubmitted = isTimedOut || "submitted".equalsIgnoreCase(attemptStatus);
-		boolean teacherApproved = isSubmitted && "ready".equalsIgnoreCase(row.gradingStatus());
+		boolean exam = "exam".equalsIgnoreCase(row.mode());
+		boolean gradeReady = isSubmitted && "ready".equalsIgnoreCase(row.gradingStatus())
+				&& (!exam || "sent".equals(row.reviewStatus()));
+		var automatic = gradeReady ? automaticResultView.read(row.score(), row.correctCount(), row.incorrectCount(),
+				row.blankCount(), row.gradedAt(), row.itemResultsJson(), row.analysisStatus(), row.topicAnalysisJson()) : null;
+		boolean teacherApproved = gradeReady && (exam || automatic == null);
+		var correctAnswers = gradeReady ? readCorrectAnswers(row) : Map.<String, String>of();
 
 		String classroomCode = extractCode(row.classroomRawName(), row.classroomId());
 		String classroomName = extractDisplayName(row.classroomRawName());
-		String mode = "exam".equalsIgnoreCase(row.mode()) ? "exam" : "practice";
+		String mode = exam ? "exam" : "practice";
 
 		if (!isSubmitted) {
 			return new StudentSubmissionStatusResponse(
@@ -90,6 +116,8 @@ public class StudentSubmissionService {
 					null,
 					null,
 					null,
+					null,
+					null,
 					null
 			);
 		}
@@ -98,9 +126,8 @@ public class StudentSubmissionService {
 				? (row.deadlineAt() != null ? row.deadlineAt() : row.submittedAt())
 				: row.deadlineAt();
 
-		// AC2: Never expose AI draft scores or draft item analysis before teacher review/publication ("ready").
 		if (!teacherApproved) {
-			String submissionState = isTimedOut ? "auto_submitted" : "submitted";
+			String submissionState = automatic != null ? "results_available" : isTimedOut ? "auto_submitted" : "submitted";
 			String headline = isTimedOut ? STATUS_AUTO_SUBMITTED : STATUS_SUCCESSFULLY_SUBMITTED;
 			return new StudentSubmissionStatusResponse(
 					row.assignmentId(),
@@ -112,8 +139,8 @@ public class StudentSubmissionService {
 					mode,
 					row.attemptId(),
 					submissionState,
-					headline,
-					MESSAGE_WAITING_FOR_TEACHER,
+					automatic == null ? headline : STATUS_RESULTS_AVAILABLE,
+					automatic == null ? MESSAGE_WAITING_FOR_TEACHER : null,
 					isTimedOut,
 					false,
 					row.submittedAt(),
@@ -124,14 +151,21 @@ public class StudentSubmissionService {
 					null,
 					null,
 					null,
-					null
+					null,
+					automatic,
+					correctAnswers
 			);
 		}
 
 		// AC4: Teacher approved/published -> transition to "Results Available" and expose published details.
-		BigDecimal publishedScore = row.score() == null
-				? null
-				: row.score().setScale(1, RoundingMode.HALF_UP);
+		BigDecimal officialScore = row.teacherScore() != null ? row.teacherScore() : row.score();
+		BigDecimal publishedScore = officialScore == null ? null : officialScore.setScale(1, RoundingMode.HALF_UP);
+		boolean feedbackWasReviewed = row.reviewedAt() == null
+				|| row.analyzedAt() != null && !row.analyzedAt().isAfter(row.reviewedAt());
+		var publishedDetails = automatic == null ? null : new AutomaticResult(null, automatic.correctCount(),
+				automatic.incorrectCount(), automatic.blankCount(), automatic.gradedAt(), automatic.details(),
+				feedbackWasReviewed ? automatic.analysisStatus() : "unavailable",
+				feedbackWasReviewed ? automatic.feedback() : List.of());
 
 		return new StudentSubmissionStatusResponse(
 				row.assignmentId(),
@@ -149,14 +183,41 @@ public class StudentSubmissionService {
 				true,
 				row.submittedAt(),
 				cutoffAt,
-				row.gradedAt(),
+				row.releasedAt() != null ? row.releasedAt() : row.gradedAt(),
 				publishedScore,
 				row.correctCount(),
 				row.incorrectCount(),
 				row.blankCount(),
-				parseJsonMap(row.itemResultsJson()),
-				parseJsonList(row.topicAnalysisJson())
+				automatic == null ? parseJsonMap(row.itemResultsJson()) : null,
+				automatic == null ? parseJsonList(row.topicAnalysisJson()) : null,
+				publishedDetails,
+				correctAnswers
 		);
+	}
+
+	private Map<String, String> readCorrectAnswers(SubmissionRow row) {
+		if (row.answerKeyJson() == null || row.questionsJson() == null) {
+			return Map.of();
+		}
+		try {
+			var key = mapper.readTree(row.answerKeyJson());
+			var questions = mapper.readTree(row.questionsJson());
+			if (!key.isObject() || !questions.isArray()) {
+				return Map.of();
+			}
+			var answers = new LinkedHashMap<String, String>();
+			for (var question : questions) {
+				String id = question.path("id").asString("");
+				var answer = key.path(id);
+				if (!id.isBlank() && answer.isString() && !answer.asString().isBlank()
+						&& !"ESSAY".equalsIgnoreCase(question.path("type").asString(""))) {
+					answers.put(id, answer.asString());
+				}
+			}
+			return answers;
+		} catch (JacksonException ignored) {
+			return Map.of();
+		}
 	}
 
 	private Map<String, Object> parseJsonMap(String json) {

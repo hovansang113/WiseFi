@@ -104,8 +104,8 @@ Fullscreen khi bắt đầu và tiếp tục bài thi hiện được gate bằn
 | Học sinh tham gia lớp | `../../../apps/web-student/src/app/app.jsx`, `features/dashboard/lib/join-code.js`, `features/dashboard/api/student-classroom-api.js`, `apps/api/src/main/java/com/wisefi/api/class_management/service/ClassroomJoinService.java` | Nhận link QR, điền mã và tạo membership. |
 | Cấu hình assignment | `../../../apps/web-teacher/src/features/exams/pages/teacher-exam-page.jsx`, `apps/api/src/main/java/com/wisefi/api/assignment/service/ExamAssignmentService.java` | Chọn và lưu các cờ giám sát. |
 | Giám sát phía học sinh | `../../../apps/web-student/src/features/proctoring`, `features/pre-exam/`, `features/dashboard/components/assignment-list.jsx` | Camera, Face Landmarker, tab/fullscreen, event delivery và resume gate. |
-| Lưu sự kiện/ảnh | `../../../apps/api/src/main/java/com/wisefi/api/proctor/controller`, `service/`, `repository/`, `V11__add_proctor_monitoring_schema.sql` | Xác thực và lưu event, validate ảnh, tích hợp Cloudinary. |
-| Giáo viên review | `../../../apps/web-teacher/src/features/proctoring`, `apps/api/src/main/java/com/wisefi/api/proctor/service/TeacherProctorReviewService.java`, `TeacherProctorReviewController.java`, `V12__proctor_teacher_review_access_audit.sql` | Timeline, metadata/bằng chứng và audit quyền truy cập. |
+| Lưu sự kiện/ảnh | `../../../apps/api/src/main/java/com/wisefi/api/proctor/controller`, `service/`, `repository/`, `V15__add_proctor_monitoring_schema.sql` | Xác thực và lưu event, validate ảnh, tích hợp Cloudinary. |
+| Giáo viên review | `../../../apps/web-teacher/src/features/proctoring`, `apps/api/src/main/java/com/wisefi/api/proctor/service/TeacherProctorReviewService.java`, `TeacherProctorReviewController.java`, `V16__proctor_teacher_review_access_audit.sql` | Timeline, metadata/bằng chứng và audit quyền truy cập. |
 
 ## 4. Cấu hình và việc còn lại
 

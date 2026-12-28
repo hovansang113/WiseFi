@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
+import { SubmissionsOverviewTab } from '../../submissions/components/submissions-overview-tab.jsx'
+import { AssignmentResults } from '../../submissions/components/assignment-results.jsx'
+import { ClassProgressTab } from '../../progress/components/class-progress-tab.jsx'
 
 const CLASS_TABS = [
   { id: 'assignments', label: 'Bài thi & Bài tập' },
   { id: 'submissions', label: 'Bài nộp & Giám sát' },
-  { id: 'grading', label: 'Chấm & Duyệt AI' },
+  { id: 'grading', label: 'Kết quả & Nhận xét AI' },
   { id: 'progress', label: 'Tiến độ học viên' },
   { id: 'info', label: 'Thông tin lớp' },
 ]
@@ -16,10 +19,10 @@ function getBadgeProps(assignment) {
       return { tone: 'red', label: 'Đang thi' }
     case 'pending_review':
       return { tone: 'amber', label: `Chờ kết quả chấm (${assignment.pendingReviewCount})` }
-    case 'withdrawn':
-      return { tone: 'gray', label: 'Đã thu hồi' }
     case 'graded':
       return { tone: 'green', label: `Đã chấm (${assignment.readyCount}/${assignment.submittedCount})` }
+    case 'withdrawn':
+      return { tone: 'gray', label: 'Đã thu hồi' }
     case 'grading_failed':
       return { tone: 'red', label: 'Chấm bài thất bại' }
     default:
@@ -30,9 +33,9 @@ function getBadgeProps(assignment) {
 function getActionProps(assignment) {
   switch (assignment.status) {
     case 'in_progress':
-      return { variant: 'soft', label: 'Xem bài nộp & Log →' }
+      return { variant: 'soft', label: 'Xem bài nộp →' }
     case 'pending_review':
-      return { variant: 'primary', label: 'Chấm & Duyệt AI →' }
+      return { variant: 'primary', label: 'Xem kết quả →' }
     case 'graded':
       return { variant: 'outline', label: 'Xem bài nộp →' }
     default:
@@ -61,18 +64,22 @@ function formatDescription(assignment) {
 export function ClassDetailPage({
   classroom,
   assignments = [],
+  activeTab = 'assignments',
+  onSelectTab,
   classInfo,
   students = [],
   error = false,
   loading,
+  initialTab = 'assignments',
   onBack,
   onRetry,
   onGenerateQr,
   onOpenExam,
+  onOpenAssignmentSubmissions,
   onReviewMonitoring,
   onManageAssignment,
 }) {
-  const [activeTab, setActiveTab] = useState('assignments')
+  const [assignmentId, setAssignmentId] = useState(null)
   const [qrCodeDataUri, setQrCodeDataUri] = useState(null)
   const [qrLoading, setQrLoading] = useState(false)
   const [qrError, setQrError] = useState(false)
@@ -176,10 +183,9 @@ export function ClassDetailPage({
     )
   }
 
-  const filteredAssignments =
-    activeTab === 'grading'
-      ? assignments.filter((a) => a.pendingReviewCount > 0)
-      : assignments
+  const viewingResults = activeTab === 'grading'
+  const selectedAssignment = assignments.find((item) => String(item.id) === String(assignmentId)) ||
+    assignments[0]
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -202,14 +208,27 @@ export function ClassDetailPage({
             )}
           </div>
           <p className="text-[14px] leading-[21px] text-[var(--color-text-secondary)]">
-            {classroom.studentCount} học sinh · Quản lý bài thi và bài tập của lớp
+            {classroom.studentCount} học sinh ·{' '}
+            {activeTab === 'progress' ? 'Tiến độ học viên' : 'Quản lý bài thi và bài tập của lớp'}
           </p>
         </div>
 
-        <WiseFiButton variant="primary" className="shrink-0 self-start sm:self-auto"
-          disabled={classroom.archived} onClick={onOpenExam}>
-          + Tạo đề
-        </WiseFiButton>
+        {activeTab === 'progress' ? (
+          <WiseFiButton
+            variant="primary"
+            aria-disabled="true"
+            title="Tính năng thuộc US-19: Xuất bảng điểm & Báo cáo"
+            className="shrink-0 cursor-not-allowed self-start sm:self-auto"
+            onClick={(event) => event.preventDefault()}
+          >
+            ⬇ Xuất bảng điểm (CSV / PDF)
+          </WiseFiButton>
+        ) : (
+          <WiseFiButton variant="primary" className="shrink-0 self-start sm:self-auto"
+            disabled={classroom.archived} onClick={onOpenExam}>
+            + Tạo đề
+          </WiseFiButton>
+        )}
       </section>
 
       <div
@@ -225,7 +244,7 @@ export function ClassDetailPage({
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => onSelectTab(tab.id)}
               className={cn(
                 'flex flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-[10px] text-[14px] font-semibold leading-[20px] transition-colors',
                 isActive
@@ -239,16 +258,25 @@ export function ClassDetailPage({
         })}
       </div>
 
-      <div className="flex items-center justify-between">
-        <h2 className="text-[18px] font-semibold leading-[26px] text-[var(--color-text-primary)]">
-          {CLASS_TABS.find((t) => t.id === activeTab)?.label}
-        </h2>
-        <span className="text-[13px] font-medium text-[var(--color-text-secondary)]">
-          {activeTab === 'info' ? `${students.length} học sinh` : `${filteredAssignments.length} bài`}
-        </span>
-      </div>
+      {activeTab !== 'submissions' && activeTab !== 'progress' && (
+        <div className="flex items-center justify-between">
+          <h2 className="text-[18px] font-semibold leading-[26px] text-[var(--color-text-primary)]">
+            {CLASS_TABS.find((t) => t.id === activeTab)?.label}
+          </h2>
+          <span className="text-[13px] font-medium text-[var(--color-text-secondary)]">
+            {activeTab === 'info' ? `${students.length} học sinh` : `${assignments.length} bài`}
+          </span>
+        </div>
+      )}
 
-      {activeTab === 'info' ? (
+      {activeTab === 'submissions' ? (
+        <SubmissionsOverviewTab
+          classId={classroom.id}
+          onOpenAssignmentSubmissions={onOpenAssignmentSubmissions}
+        />
+      ) : activeTab === 'progress' ? (
+        <ClassProgressTab classId={classroom.id} />
+      ) : activeTab === 'info' ? (
         <div className="flex flex-col gap-4">
           <section className="grid gap-4 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:grid-cols-[minmax(0,1fr)_190px]">
             <div className="grid content-start gap-3 sm:grid-cols-2">
@@ -316,17 +344,23 @@ export function ClassDetailPage({
             )}
           </section>
         </div>
-      ) : filteredAssignments.length === 0 ? (
+      ) : assignments.length === 0 ? (
         <div className="rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-6 py-12 text-center">
           <p className="text-[14px] font-medium text-[var(--color-text-secondary)]">
-            {activeTab === 'grading'
-              ? 'Không có bài nộp nào đang chờ kết quả chấm trong lớp này.'
-              : 'Lớp này chưa có bài thi hoặc bài tập nào.'}
+            Lớp này chưa có bài thi hoặc bài tập nào.
           </p>
         </div>
+      ) : viewingResults ? (
+        <AssignmentResults
+          key={`${classroom.id}-${selectedAssignment.id}`}
+          classId={classroom.id}
+          assignment={selectedAssignment}
+          assignments={assignments}
+          onSelectAssignment={setAssignmentId}
+        />
       ) : (
         <section className="flex flex-col gap-3" aria-label="Danh sách bài thi và bài tập">
-          {filteredAssignments.map((assignment) => {
+          {assignments.map((assignment) => {
             const badge = getBadgeProps(assignment)
             const action = getActionProps(assignment)
             return (
@@ -346,7 +380,11 @@ export function ClassDetailPage({
                   </p>
                 </div>
 
-                <WiseFiButton variant={action.variant} className="shrink-0 self-start sm:self-auto">
+                <WiseFiButton variant={action.variant} className="shrink-0 self-start sm:self-auto"
+                  onClick={() => {
+                    setAssignmentId(assignment.id)
+                    onSelectTab('grading')
+                  }}>
                   {action.label}
                 </WiseFiButton>
                 <WiseFiButton variant="outline" className="shrink-0 self-start sm:self-auto"
@@ -378,13 +416,11 @@ export function ClassDetailPage({
               <p className="mt-1 text-[14px] text-[var(--color-text-secondary)]">{managementTarget.title}</p>
               <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">Bạn có thể đổi yêu cầu giám sát hoặc thu hồi bài trước khi học sinh bắt đầu.</p>
             </div>
-
             {Number(managementTarget.startedAttemptCount) > 0 && (
               <p role="status" className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900">
                 Đã có {managementTarget.startedAttemptCount} học sinh bắt đầu. Cấu hình giám sát và trạng thái giao bài đã khóa.
               </p>
             )}
-
             <div className="space-y-2">
               {[
                 ['monitorCamera', 'Yêu cầu camera', 'Học sinh cần bật camera liên tục trong bài thi.'],
@@ -399,14 +435,12 @@ export function ClassDetailPage({
                 </label>
               ))}
             </div>
-
             <label className="flex items-center gap-3 rounded-[10px] border border-[var(--color-border-default)] p-3">
               <input type="checkbox" checked={managementDraft.active} disabled={managementTarget.startedAttemptCount > 0}
                 onChange={(event) => setManagementDraft((current) => ({ ...current, active: event.target.checked }))}
                 className="h-4 w-4 accent-blue-600" />
               <span><strong className="block text-[14px] text-[var(--color-text-primary)]">Bài đang được giao</strong><small className="text-[12px] text-[var(--color-text-secondary)]">Bỏ chọn để thu hồi và ẩn bài khỏi học sinh chưa bắt đầu. Lịch sử bài nộp và log được giữ lại.</small></span>
             </label>
-
             {managementError && <p role="alert" className="rounded-[10px] bg-red-50 px-3 py-2.5 text-[13px] text-red-700">{managementError}</p>}
             <div className="flex justify-end gap-2 border-t border-[var(--color-border-default)] pt-4">
               <WiseFiButton variant="outline" disabled={managementBusy} onClick={() => { setManagementTarget(null); setManagementDraft(null) }}>Hủy</WiseFiButton>

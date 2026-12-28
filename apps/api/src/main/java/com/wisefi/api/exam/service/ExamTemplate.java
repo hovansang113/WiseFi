@@ -62,7 +62,7 @@ final class ExamTemplate {
 	}
 
 	static ExamContent assemble(Format format, ExamLayout.Header header, Integer essayWordCount,
-			List<Group> plan, TemplateOutput output) {
+			List<Group> plan, TemplateOutput output, List<String> writingCriteria) {
 		require(output != null && output.groups() != null && output.groups().size() == plan.size());
 		require(output.grammar() != null && output.grammar().size() == (format == Format.PRACTICE ? 1 : 0));
 
@@ -82,7 +82,7 @@ final class ExamTemplate {
 		boolean practice = format == Format.PRACTICE;
 		var layout = new ExamLayout(format, header, practice ? null : BigDecimal.TEN,
 				output.learningObjectives(), output.vocabulary(), practice ? output.grammar().getFirst() : null,
-				sections);
+				sections, writingCriteria);
 		return new ExamContent(output.title(), output.instructions(), questions, layout);
 	}
 
@@ -103,7 +103,8 @@ final class ExamTemplate {
 					|| !empty(layout.learningObjectives()) || !empty(layout.vocabulary()) || layout.grammar() != null) {
 				return false;
 			}
-		} else if (layout.totalPoints() != null || !blank(layout.header().examCode()) || layout.learningObjectives() == null
+		} else if (layout.totalPoints() != null || !blank(layout.header().examCode()) || !empty(layout.writingCriteria())
+				|| layout.learningObjectives() == null
 				|| layout.learningObjectives().size() != 2 || layout.vocabulary() == null
 				|| layout.vocabulary().size() != 5 || layout.grammar() == null) {
 			return false;

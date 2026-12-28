@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
+  HashRouter,
   Navigate,
   Route,
   Routes,
@@ -35,6 +36,8 @@ import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.j
 import { StudentDashboardPage } from '../features/dashboard/pages/student-dashboard-page.jsx'
 import { WritingEditorPage } from '../features/writing/pages/writing-editor-page.jsx'
 import { ProfilePage } from '../features/profile/pages/profile-page.jsx'
+
+const AppRouter = import.meta.env.MODE === 'pages' ? HashRouter : BrowserRouter
 
 function StudentDashboardRoute({
   dashboard,
@@ -362,6 +365,7 @@ function StudentAssignmentRoute({
         />
       ) : (
         <SubmissionStatusPage
+          key={assignmentId}
           assignmentId={assignmentId}
           initialAssignment={matchedAssignment}
           routeHints={location.state || {}}
@@ -685,7 +689,7 @@ function StudentWorkspace() {
 
 export function App() {
   return (
-    <BrowserRouter>
+    <AppRouter>
       <AuthProvider role={portal.role}>
         <Routes>
           <Route path="/login" element={<LoginPage portal={portal} registrationPath="/register" />} />
@@ -693,6 +697,6 @@ export function App() {
           <Route path="/*" element={<StudentWorkspace />} />
         </Routes>
       </AuthProvider>
-    </BrowserRouter>
+    </AppRouter>
   )
 }

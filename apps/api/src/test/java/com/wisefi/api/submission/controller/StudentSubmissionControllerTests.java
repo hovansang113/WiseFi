@@ -98,6 +98,8 @@ class StudentSubmissionControllerTests {
 				null,
 				null,
 				null,
+				null,
+				null,
 				null
 		);
 		when(submissionService.getSubmissionStatus(7L, 504L)).thenReturn(Optional.of(pending));
@@ -107,6 +109,7 @@ class StudentSubmissionControllerTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.headlineStatus").value("Successfully Submitted"))
 				.andExpect(jsonPath("$.reviewStatusMessage").value("Waiting for teacher to review results"))
+				.andExpect(jsonPath("$.correctAnswers").doesNotExist())
 				.andExpect(jsonPath("$.publishedScore").isEmpty());
 	}
 
@@ -135,7 +138,9 @@ class StudentSubmissionControllerTests {
 				2,
 				0,
 				Map.of("q1", Map.of("feedback", "Well structured")),
-				List.of(Map.of("topic", "Grammar"))
+				List.of(Map.of("topic", "Grammar")),
+				null,
+				Map.of("q1", "A")
 		);
 		when(submissionService.getSubmissionStatus(7L, 502L)).thenReturn(Optional.of(published));
 
@@ -144,6 +149,7 @@ class StudentSubmissionControllerTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.headlineStatus").value("Results Available"))
 				.andExpect(jsonPath("$.teacherApproved").value(true))
+				.andExpect(jsonPath("$.correctAnswers.q1").value("A"))
 				.andExpect(jsonPath("$.publishedScore").value(8.5));
 	}
 }

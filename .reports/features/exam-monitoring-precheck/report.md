@@ -57,7 +57,7 @@ The pre-exam action now opens a dedicated device-check screen. It shows a live c
 | M | `apps/web-student/src/app/app.jsx` | Enforce camera and fullscreen requirements while an Exam attempt is active. |
 | M | `apps/api/src/main/java/com/wisefi/api/proctor/service/ProctorEventService.java` | Accept camera/fullscreen events for Exam attempts consistently with the student admission flow. |
 | M | `apps/api/src/test/java/com/wisefi/api/proctor/service/ProctorEventServiceTests.java` | Verify Exam camera/fullscreen eligibility while tab monitoring stays assignment-controlled. |
-| A | `apps/api/src/main/resources/db/migration/V13__align_exam_monitor_event_persistence.sql` | Update the database insert trigger without rewriting prior migrations. |
+| A | `apps/api/src/main/resources/db/migration/V17__align_exam_monitor_event_persistence.sql` | Update the database insert trigger without rewriting prior migrations. |
 
 ## Review results
 
@@ -100,7 +100,7 @@ The pre-exam action now opens a dedicated device-check screen. It shows a live c
 
 - Verify camera permission prompt, face detection, fullscreen entry/exit, and stream continuity in Chrome with a real camera.
 - Verify the editor locks after sustained face absence and unlocks when the face returns; include an already-open submit dialog and pending save.
-- Apply migration V13 before expecting camera/fullscreen event writes to follow the updated Exam rule.
+- Apply migration V17 before expecting camera/fullscreen event writes to follow the updated Exam rule.
 - Align teacher assignment controls and summaries with the effective all-Exam camera/fullscreen policy, or restore per-assignment gating consistently across frontend, service, and database trigger.
 
 ## Bản cập nhật tiếng Việt

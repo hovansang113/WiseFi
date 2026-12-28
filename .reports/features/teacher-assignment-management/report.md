@@ -11,7 +11,7 @@
 
 ## Summary
 
-Added a teacher management dialog to each assignment card. Before any student starts, the teacher can update camera, fullscreen, and tab monitoring settings or soft-withdraw/reactivate the assignment. A new API endpoint enforces teacher ownership and the pre-start rule. Flyway V16 adds an active flag and replaces the unconditional assignment update trigger with a guard that keeps content immutable and locks policy/active changes after the first started attempt. Inactive assignments disappear for students without a started attempt; their assignment data and any existing attempt history are preserved.
+Added a teacher management dialog to each assignment card. Before any student starts, the teacher can update camera, fullscreen, and tab monitoring settings or soft-withdraw/reactivate the assignment. A new API endpoint enforces teacher ownership and the pre-start rule. Flyway V20 adds an active flag and replaces the unconditional assignment update trigger with a guard that keeps content immutable and locks policy/active changes after the first started attempt. Inactive assignments disappear for students without a started attempt; their assignment data and any existing attempt history are preserved.
 
 ## Acceptance Criteria
 
@@ -29,7 +29,7 @@ Added a teacher management dialog to each assignment card. Before any student st
 - **Overall:** Partial
 - **FE build:** Pass (Docker build of `web-teacher`).
 - **BE build:** Pass (`docker compose build api web-teacher`).
-- **Migration:** Pass; Flyway applied V16 to the local `wisefi` schema.
+- **Migration:** Pass; Flyway applied V20 to the local `wisefi` schema.
 - **Automated tests:** Not run in this change.
 - **Unimplemented / partial ACs:** Live browser validation of edit, withdrawal, student hiding, and post-start lock.
 - **Deviations from plan:** Assignment content fields remain immutable; only monitoring flags and active state are editable, as requested.
@@ -38,7 +38,7 @@ Added a teacher management dialog to each assignment card. Before any student st
 
 | Status | File | Description |
 |---|---|---|
-| A | `apps/api/src/main/resources/db/migration/V16__allow_pre_start_assignment_management.sql` | Adds soft active state and enforces post-start immutability. |
+| A | `apps/api/src/main/resources/db/migration/V20__allow_pre_start_assignment_management.sql` | Adds soft active state and enforces post-start immutability. |
 | M | `apps/api/src/main/java/com/wisefi/api/assignment/entity/AssignmentEntity.java` | Maps active state and management updates. |
 | M | `apps/api/src/main/java/com/wisefi/api/assignment/repository/AssignmentRepository.java` | Locks owned assignment and counts started attempts. |
 | A | `apps/api/src/main/java/com/wisefi/api/assignment/dto/UpdateAssignmentManagementRequest.java` | Defines the management request. |
@@ -71,7 +71,7 @@ Added a teacher management dialog to each assignment card. Before any student st
 - `docker compose build api` after request-validation fix: Pass.
 - `docker compose up -d api web-teacher`: Pass; API and teacher frontend are running.
 - `docker compose up -d api` after request-validation fix: API container recreated.
-- Flyway log: V16 applied successfully.
+- Flyway log: V20 applied successfully.
 - `git diff --check`: Pass.
 
 ### API Tests
@@ -92,7 +92,7 @@ Added a teacher management dialog to each assignment card. Before any student st
 
 ## Tóm tắt
 
-Đã thêm hộp thoại quản lý trên từng thẻ bài đã giao. Trước khi có học sinh bắt đầu, giáo viên có thể đổi yêu cầu camera, toàn màn hình, theo dõi tab hoặc thu hồi/mở lại bài. API mới kiểm tra quyền sở hữu và trạng thái attempt. Migration Flyway V16 thêm cờ hiệu lực và thay trigger khóa toàn bộ bằng quy tắc giữ nội dung bất biến, đồng thời khóa thay đổi cấu hình/trạng thái sau attempt đầu tiên. Bài bị thu hồi được ẩn với học sinh chưa bắt đầu; dữ liệu bài và lịch sử attempt được giữ lại.
+Đã thêm hộp thoại quản lý trên từng thẻ bài đã giao. Trước khi có học sinh bắt đầu, giáo viên có thể đổi yêu cầu camera, toàn màn hình, theo dõi tab hoặc thu hồi/mở lại bài. API mới kiểm tra quyền sở hữu và trạng thái attempt. Migration Flyway V20 thêm cờ hiệu lực và thay trigger khóa toàn bộ bằng quy tắc giữ nội dung bất biến, đồng thời khóa thay đổi cấu hình/trạng thái sau attempt đầu tiên. Bài bị thu hồi được ẩn với học sinh chưa bắt đầu; dữ liệu bài và lịch sử attempt được giữ lại.
 
 ## Tiêu chí chấp nhận
 
@@ -110,7 +110,7 @@ Added a teacher management dialog to each assignment card. Before any student st
 - **Tổng thể:** Một phần
 - **Build FE:** Đạt (Docker build `web-teacher`).
 - **Build BE:** Đạt (`docker compose build api web-teacher`).
-- **Migration:** Đạt; Flyway đã áp dụng V16 vào database local `wisefi`.
+- **Migration:** Đạt; Flyway đã áp dụng V20 vào database local `wisefi`.
 - **Automated tests:** Chưa chạy trong thay đổi này.
 - **Còn thiếu:** Kiểm tra trực tiếp bằng trình duyệt, tài khoản giáo viên/học sinh và xác nhận HTTP 409 sau khi bắt đầu.
 - **Phạm vi giữ nguyên:** Nội dung đề, thời lượng, hạn nộp, rubric và lớp vẫn bất biến; chỉ cho đổi cờ giám sát/trạng thái trước khi bắt đầu.
@@ -119,7 +119,7 @@ Added a teacher management dialog to each assignment card. Before any student st
 
 - `docker compose build api web-teacher`: Đạt.
 - `docker compose up -d api web-teacher`: Đạt; hai container đang chạy.
-- Flyway log xác nhận V16 đã áp dụng thành công.
+- Flyway log xác nhận V20 đã áp dụng thành công.
 - `git diff --check`: Đạt.
 
 ## Việc tiếp tục

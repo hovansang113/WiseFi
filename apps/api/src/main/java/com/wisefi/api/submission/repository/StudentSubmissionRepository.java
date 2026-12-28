@@ -1,96 +1,16 @@
 package com.wisefi.api.submission.repository;
 
 import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Repository;
+import com.wisefi.api.class_management.entity.ClassroomEntity;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
-@Repository
-public class StudentSubmissionRepository {
-	private final JdbcTemplate jdbc;
-
-	public StudentSubmissionRepository(JdbcTemplate jdbc) {
-		this.jdbc = jdbc;
-	}
-
-	public Optional<SubmissionRow> findSubmissionForStudent(long studentId, long assignmentId) {
-		List<SubmissionRow> rows = jdbc.query("""
-				SELECT a.id AS assignment_id,
-				       a.classroom_id AS classroom_id,
-				       c.name AS classroom_raw_name,
-				       t.full_name AS teacher_name,
-				       v.title AS title,
-				       a.mode AS mode,
-				       att.id AS attempt_id,
-				       att.status AS attempt_status,
-				       att.started_at AS started_at,
-				       att.deadline_at AS deadline_at,
-				       att.submitted_at AS submitted_at,
-				       res.grading_status AS grading_status,
-				       res.score AS score,
-				       res.correct_count AS correct_count,
-				       res.incorrect_count AS incorrect_count,
-				       res.blank_count AS blank_count,
-				       res.item_results AS item_results_json,
-				       res.topic_analysis AS topic_analysis_json,
-				       res.graded_at AS graded_at
-				FROM assignments a
-				JOIN classrooms c ON c.id = a.classroom_id
-				JOIN classroom_members m ON m.classroom_id = c.id AND m.student_id = ?
-				JOIN users u ON u.id = m.student_id AND u.role = 'student' AND u.status = 'active'
-				JOIN users t ON t.id = c.teacher_id
-				JOIN exam_versions v ON v.id = a.exam_version_id
-				LEFT JOIN attempts att ON att.assignment_id = a.id AND att.student_id = ?
-				LEFT JOIN attempt_results res ON res.attempt_id = att.id
-				WHERE a.id = ?
-				  AND c.archived_at IS NULL
-				""",
-				StudentSubmissionRepository::mapRow,
-				studentId,
-				studentId,
-				assignmentId);
-		return rows.stream().findFirst();
-	}
-
-	private static SubmissionRow mapRow(ResultSet rs, int rowNum) throws SQLException {
-		Number attemptId = (Number) rs.getObject("attempt_id");
-		Number correctCount = (Number) rs.getObject("correct_count");
-		Number incorrectCount = (Number) rs.getObject("incorrect_count");
-		Number blankCount = (Number) rs.getObject("blank_count");
-		return new SubmissionRow(
-				rs.getLong("assignment_id"),
-				rs.getLong("classroom_id"),
-				rs.getString("classroom_raw_name"),
-				rs.getString("teacher_name"),
-				rs.getString("title"),
-				rs.getString("mode"),
-				attemptId == null ? null : attemptId.longValue(),
-				rs.getString("attempt_status"),
-				toInstant(rs.getTimestamp("started_at")),
-				toInstant(rs.getTimestamp("deadline_at")),
-				toInstant(rs.getTimestamp("submitted_at")),
-				rs.getString("grading_status"),
-				rs.getBigDecimal("score"),
-				correctCount == null ? null : correctCount.intValue(),
-				incorrectCount == null ? null : incorrectCount.intValue(),
-				blankCount == null ? null : blankCount.intValue(),
-				rs.getString("item_results_json"),
-				rs.getString("topic_analysis_json"),
-				toInstant(rs.getTimestamp("graded_at"))
-		);
-	}
-
-	private static Instant toInstant(Timestamp timestamp) {
-		return timestamp == null ? null : timestamp.toInstant();
-	}
-
-	public record SubmissionRow(
+public interface StudentSubmissionRepository extends JpaRepository<ClassroomEntity, Long> {
+	record SubmissionRow(
 			long assignmentId,
 			long classroomId,
 			String classroomRawName,
@@ -109,7 +29,62 @@ public class StudentSubmissionRepository {
 			Integer blankCount,
 			String itemResultsJson,
 			String topicAnalysisJson,
-			Instant gradedAt
+			String analysisStatus,
+			Instant gradedAt,
+			String reviewStatus,
+			BigDecimal teacherScore,
+			Instant reviewedAt,
+			Instant analyzedAt,
+			Instant releasedAt,
+			String questionsJson,
+			String answerKeyJson
 	) {
 	}
+
+	@Query("""
+			select new com.wisefi.api.submission.repository.StudentSubmissionRepository$SubmissionRow(
+				a.id,
+				a.classroomId,
+				c.name,
+				t.fullName,
+				v.title,
+				a.mode,
+				att.id,
+				att.status,
+				att.startedAt,
+				att.deadlineAt,
+				att.submittedAt,
+				res.gradingStatus,
+				res.score,
+				res.correctCount,
+				res.incorrectCount,
+				res.blankCount,
+				res.itemResults,
+				res.topicAnalysis,
+				res.analysisStatus,
+				res.gradedAt,
+				res.reviewStatus,
+				res.teacherScore,
+				res.reviewedAt,
+				res.analyzedAt,
+				res.releasedAt,
+				v.questions,
+				case when att.status in ('submitted', 'timed_out') and res.gradingStatus = 'ready'
+					and (a.mode <> 'exam' or res.reviewStatus = 'sent')
+					then v.answerKey else null end
+			)
+			from AssignmentEntity a
+			join ClassroomEntity c on c.id = a.classroomId
+			join ClassroomMemberEntity m on m.id.classroomId = c.id and m.id.studentId = :studentId
+			join UserEntity u on u.id = m.id.studentId and u.role = 'student' and u.status = 'active'
+			join UserEntity t on t.id = c.teacherId
+			join ExamVersionEntity v on v.id = a.examVersionId
+			left join AttemptEntity att on att.assignmentId = a.id and att.studentId = :studentId
+			left join AttemptResultEntity res on res.attemptId = att.id
+			where a.id = :assignmentId
+			  and c.archivedAt is null
+			""")
+	Optional<SubmissionRow> findSubmissionForStudent(
+			@Param("studentId") long studentId,
+			@Param("assignmentId") long assignmentId);
 }
