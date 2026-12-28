@@ -3,9 +3,9 @@ export function normalizePreExamInfo(apiInfo, fallbackAssignment = null) {
   if (!source) return null
 
   const mode = String(source.mode || 'practice').toLowerCase() === 'exam' ? 'exam' : 'practice'
-  const cameraRequired =
-    mode === 'exam' && Boolean(source.cameraRequired ?? source.recordingRequired)
+  const cameraRequired = mode === 'exam' && Boolean(source.cameraRequired ?? source.monitorCamera)
   const monitorTab = mode === 'exam' && Boolean(source.monitorTab)
+  const monitorFullscreen = mode === 'exam' && Boolean(source.monitorFullscreen)
 
   return {
     assignmentId: source.assignmentId ?? source.id,
@@ -26,6 +26,8 @@ export function normalizePreExamInfo(apiInfo, fallbackAssignment = null) {
     wordCountMax: source.wordCountMax ?? null,
     monitorTab,
     cameraRequired,
+    monitorCamera: cameraRequired,
+    monitorFullscreen,
     attemptId: source.attemptId ?? null,
   }
 }
@@ -134,6 +136,7 @@ export async function verifyPreExamReadiness({
   info,
   nowMs = Date.now(),
   mediaDevices = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined,
+  retainCameraStream = false,
 }) {
   if (!info) {
     return {
@@ -179,6 +182,7 @@ export async function verifyPreExamReadiness({
   }
 
   let stream = null
+  let keepStream = false
   try {
     stream = await getUserMedia.call(mediaDevices, { video: true, audio: false })
     const videoTracks = typeof stream?.getVideoTracks === 'function' ? stream.getVideoTracks() : []
@@ -191,12 +195,14 @@ export async function verifyPreExamReadiness({
         cameraChecked: false,
       }
     }
+    keepStream = retainCameraStream
     return {
       allowed: true,
       reason: 'CAMERA_GRANTED',
       title: '',
       message: '',
       cameraChecked: true,
+      stream: retainCameraStream ? stream : undefined,
     }
   } catch (error) {
     const mapped = mapCameraReadinessError(error)
@@ -206,7 +212,7 @@ export async function verifyPreExamReadiness({
       cameraChecked: false,
     }
   } finally {
-    if (stream && typeof stream.getTracks === 'function') {
+    if (!keepStream && stream && typeof stream.getTracks === 'function') {
       stream.getTracks().forEach((track) => track.stop())
     }
   }

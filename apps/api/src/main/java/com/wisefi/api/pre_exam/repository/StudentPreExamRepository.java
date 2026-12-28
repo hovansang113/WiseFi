@@ -33,6 +33,8 @@ public class StudentPreExamRepository {
 				       a.due_at AS due_at,
 				       a.monitor_tab AS monitor_tab,
 				       a.recording_required AS recording_required,
+			       a.monitor_camera AS monitor_camera,
+			       a.monitor_fullscreen AS monitor_fullscreen,
 				       att.id AS attempt_id,
 				       att.status AS attempt_status,
 				       res.grading_status AS grading_status
@@ -46,6 +48,7 @@ public class StudentPreExamRepository {
 				LEFT JOIN attempt_results res ON res.attempt_id = att.id
 				WHERE a.id = ?
 				  AND c.archived_at IS NULL
+				  AND (a.is_active = TRUE OR att.started_at IS NOT NULL)
 				""",
 				StudentPreExamRepository::mapRow,
 				studentId,
@@ -72,6 +75,8 @@ public class StudentPreExamRepository {
 				toInstant(rs.getTimestamp("due_at")),
 				rs.getBoolean("monitor_tab"),
 				rs.getBoolean("recording_required"),
+				rs.getBoolean("monitor_camera"),
+				rs.getBoolean("monitor_fullscreen"),
 				attemptId == null ? null : attemptId.longValue(),
 				rs.getString("attempt_status"),
 				rs.getString("grading_status")
@@ -97,6 +102,8 @@ public class StudentPreExamRepository {
 			Instant dueAt,
 			boolean monitorTab,
 			boolean recordingRequired,
+			boolean monitorCamera,
+			boolean monitorFullscreen,
 			Long attemptId,
 			String attemptStatus,
 			String gradingStatus

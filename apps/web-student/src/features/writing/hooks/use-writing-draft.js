@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { writingDraftApi } from '../api/writing-draft-api.js'
+import { proctoringApi } from '../../proctoring/proctoring-api.js'
 import {
   clearLocalDraft,
   markLocalDraftSynced,
@@ -55,6 +56,7 @@ export function useWritingDraft({
   api = writingDraftApi,
   autosaveIntervalMs = AUTOSAVE_INTERVAL_MS,
   onUnauthorized,
+  onAttemptStarted,
   onSubmitted,
 }) {
   const [content, setContent] = useState('')
@@ -89,6 +91,7 @@ export function useWritingDraft({
   const editableRef = useRef(true)
   const pausedRef = useRef(false)
   const mountedRef = useRef(true)
+  const attemptIdRef = useRef(null)
 
   useEffect(() => {
     mountedRef.current = true
@@ -111,11 +114,14 @@ export function useWritingDraft({
     try {
       let serverDraft = await api.getDraft(assignmentId)
       if (!mountedRef.current) return
+      attemptIdRef.current = serverDraft?.attemptId ?? null
 
       const canEdit = serverDraft?.assignment ? serverDraft.assignment.editable !== false : true
       if (canEdit && serverDraft?.assignment) {
         serverDraft = await api.startAttempt(assignmentId)
         if (!mountedRef.current) return
+        attemptIdRef.current = serverDraft?.attemptId ?? null
+        onAttemptStarted?.(serverDraft)
       }
 
       const localDraft = readLocalDraft(studentId, assignmentId)
@@ -174,7 +180,7 @@ export function useWritingDraft({
         setLoading(false)
       }
     }
-  }, [api, assignmentId, onUnauthorized, studentId])
+  }, [api, assignmentId, onAttemptStarted, onUnauthorized, studentId])
 
   useEffect(() => {
     loadDraft()
@@ -280,6 +286,14 @@ export function useWritingDraft({
       setSubmitting(true)
       setSubmitError(null)
       try {
+        if (modeRef.current === 'exam' && attemptIdRef.current != null) {
+          const logsSaved = await proctoringApi.flushBeforeSubmission(attemptIdRef.current, {
+            retryFailed: !timedOut,
+          })
+          if (!logsSaved && !timedOut) {
+            throw new Error('Chưa gửi được log giám sát. Vui lòng kiểm tra kết nối rồi nộp lại.')
+          }
+        }
         const finalRemaining = timedOut ? 0 : remainingSecondsRef.current
         const response = await api.submitAttempt(assignmentId, {
           answers: latestAnswersRef.current,
@@ -311,7 +325,7 @@ export function useWritingDraft({
           editableRef.current = false
           setEditable(false)
         }
-        setSubmitError(error?.detail || 'Không thể nộp bài. Vui lòng thử lại.')
+        setSubmitError(error?.detail || error?.message || 'Không thể nộp bài. Vui lòng thử lại.')
         return false
       } finally {
         submittingRef.current = false

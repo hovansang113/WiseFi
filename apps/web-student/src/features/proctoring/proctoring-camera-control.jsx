@@ -35,10 +35,15 @@ export function ProctoringCameraControl({ camera }) {
             Camera: {STATUS_LABELS[camera.status] || STATUS_LABELS.error}
           </p>
           <p className="mt-1 text-[12px] text-[var(--color-text-secondary)]">
-            Chỉ bật sau khi bạn chọn nút bên cạnh. Không thu âm, không ghi hoặc gửi video trong giai đoạn này.
+            Camera không thu âm hoặc gửi video. Chỉ ảnh tĩnh bằng chứng khi phát hiện nhiều người mới được gửi lên máy chủ.
           </p>
         </div>
         {camera.status === 'active' ? (
+          camera.required ? (
+            <span className="rounded-[8px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800">
+              Bắt buộc duy trì
+            </span>
+          ) : (
           <button
             type="button"
             onClick={camera.stopCamera}
@@ -46,6 +51,7 @@ export function ProctoringCameraControl({ camera }) {
           >
             Tắt camera
           </button>
+          )
         ) : (
           <button
             type="button"
@@ -73,7 +79,7 @@ export function ProctoringCameraControl({ camera }) {
           muted
           playsInline
           aria-label="Xem trước camera trong bài thi"
-          className="mt-3 aspect-video w-full max-w-[360px] rounded-[8px] bg-slate-900 object-cover"
+          className="mt-3 aspect-video w-full max-w-[360px] scale-x-[-1] rounded-[8px] bg-slate-900 object-cover"
         />
       )}
       <ProctoringFaceSignals camera={camera} videoRef={videoRef} />

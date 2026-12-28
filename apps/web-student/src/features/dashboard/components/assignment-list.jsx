@@ -102,6 +102,7 @@ export function AssignmentList({
 
     const isResumingExam =
       item.mode === 'exam' &&
+      item.monitorFullscreen === true &&
       normalizeAssignmentStatus(item.status) === 'in_progress' &&
       action.target.endsWith('/editor')
 

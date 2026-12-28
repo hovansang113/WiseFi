@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { proctoringCameraAdapter } from './proctoring-camera-adapter.js'
+import { claimPreflightCamera } from './proctoring-preflight-session.js'
 
 function getPermissionError(error) {
   switch (error?.name) {
@@ -49,6 +50,17 @@ export function useExamCameraMonitoring({ assignmentId, attemptId, enabled }) {
     setStream(null)
     setStatus('idle')
     setMessage('')
+    if (enabled && assignmentId && attemptId != null) {
+      const preflightStream = claimPreflightCamera(assignmentId)
+      if (preflightStream) {
+        streamRef.current = preflightStream
+        setStream(preflightStream)
+        setStatus('active')
+        setMessage('Camera và nhận diện khuôn mặt đã được kiểm tra trước khi vào bài thi.')
+        proctoringCameraAdapter.recordStarted({ assignmentId, attemptId })
+        setSnapshot(proctoringCameraAdapter.getSnapshot(assignmentId, attemptId))
+      }
+    }
     return () => {
       requestIdRef.current += 1
       requestInFlightRef.current = false
@@ -57,9 +69,9 @@ export function useExamCameraMonitoring({ assignmentId, attemptId, enabled }) {
     }
   }, [assignmentId, attemptId, enabled])
 
-  const requestCamera = useCallback(async () => {
+  const requestCamera = useCallback(async ({ force = false } = {}) => {
     if (!enabled || !proctoringCameraAdapter.getSnapshot(assignmentId, attemptId).enabled) return
-    if (requestInFlightRef.current || status === 'active') return
+    if (requestInFlightRef.current || (status === 'active' && !force)) return false
 
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
@@ -79,28 +91,34 @@ export function useExamCameraMonitoring({ assignmentId, attemptId, enabled }) {
       const nextStream = await getUserMedia.call(navigator.mediaDevices, { video: true, audio: false })
       if (!mountedRef.current || requestIdRef.current !== requestId) {
         nextStream.getTracks().forEach((track) => track.stop())
-        return
+        return false
       }
 
       if (nextStream.getVideoTracks().length === 0) {
         nextStream.getTracks().forEach((track) => track.stop())
         setStatus('unavailable')
         setMessage('Không nhận được luồng hình ảnh từ camera.')
-        return
+        return false
       }
 
       streamRef.current?.getTracks().forEach((track) => track.stop())
       streamRef.current = nextStream
       setStream(nextStream)
       setStatus('active')
-      setMessage('Camera đang hoạt động. Hình ảnh chỉ dùng làm preview cục bộ trong giai đoạn này.')
-      proctoringCameraAdapter.recordRecovered({ assignmentId, attemptId })
+      setMessage('Camera đang hoạt động. Không ghi hoặc lưu video; ảnh tĩnh chỉ gửi khi bạn bật kiểm tra khuôn mặt và phát hiện có nhiều người.')
+      if (status === 'stopped' || status === 'interrupted') {
+        proctoringCameraAdapter.recordRecovered({ assignmentId, attemptId })
+      } else {
+        proctoringCameraAdapter.recordStarted({ assignmentId, attemptId })
+      }
       setSnapshot(proctoringCameraAdapter.getSnapshot(assignmentId, attemptId))
+      return true
     } catch (error) {
       if (!mountedRef.current || requestIdRef.current !== requestId) return
       const result = getPermissionError(error)
       setStatus(result.status)
       setMessage(result.message)
+      return false
     } finally {
       if (requestIdRef.current === requestId) requestInFlightRef.current = false
     }
@@ -165,10 +183,12 @@ export function useExamCameraMonitoring({ assignmentId, attemptId, enabled }) {
 
   return {
     ...snapshot,
+    enabled: Boolean(enabled && assignmentId && attemptId != null),
     assignmentId,
     attemptId,
     status,
     message,
+    required: enabled,
     stream,
     requestCamera,
     stopCamera,

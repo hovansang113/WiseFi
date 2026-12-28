@@ -3,7 +3,7 @@ const MAX_STORED_EVENTS = 200
 let memoryEvents = []
 
 function isMockEnabled() {
-  return import.meta.env.DEV && import.meta.env.VITE_USE_PROCTORING_MOCK !== 'false'
+  return import.meta.env.DEV && import.meta.env.VITE_USE_PROCTORING_MOCK === 'true'
 }
 
 function isBrowser() {
@@ -42,21 +42,23 @@ function attemptKey(assignmentId, attemptId) {
   return `${assignmentId}:${attemptId}`
 }
 
-function makeEvent({ assignmentId, attemptId, eventType, observedAt, relatedEventId }) {
+function makeEvent({ assignmentId, attemptId, eventType, observedAt, durationMs, relatedEventId }) {
   return {
     clientEventId: createEventId(),
     assignmentId,
     attemptId: attemptId ?? null,
     eventType,
     observedAt,
+    durationMs: Number.isFinite(durationMs) ? durationMs : null,
     relatedEventId: relatedEventId || null,
     source: 'visibility',
     recordedLocally: true,
   }
 }
 
-function latestTransition(events, key) {
-  return [...events].reverse().find((event) => attemptKey(event.assignmentId, event.attemptId) === key)
+function latestTransition(events, key, eventTypes) {
+  return [...events].reverse().find((event) =>
+    attemptKey(event.assignmentId, event.attemptId) === key && eventTypes.includes(event.eventType))
 }
 
 export const proctoringTabAdapter = {
@@ -78,23 +80,29 @@ export const proctoringTabAdapter = {
     }
   },
 
-  recordHidden({ assignmentId, attemptId, observedAt = new Date().toISOString() }) {
-    if (!isMockEnabled() || !assignmentId || attemptId == null) return false
+  recordHidden({ assignmentId, attemptId, observedAt = new Date().toISOString(), durationMs }) {
+    if (!assignmentId || attemptId == null) return false
+    if (!isMockEnabled()) {
+      return proctoringApi.recordEvent({ attemptId, eventType: 'tab_hidden', observedAt, durationMs }).catch(() => null)
+    }
 
     const events = readEvents()
-    const transition = latestTransition(events, attemptKey(assignmentId, attemptId))
+    const transition = latestTransition(events, attemptKey(assignmentId, attemptId), ['tab_hidden', 'tab_visible'])
     if (transition?.eventType === 'tab_hidden') return false
 
-    events.push(makeEvent({ assignmentId, attemptId, eventType: 'tab_hidden', observedAt }))
+    events.push(makeEvent({ assignmentId, attemptId, eventType: 'tab_hidden', observedAt, durationMs }))
     writeEvents(events)
     return true
   },
 
-  recordVisible({ assignmentId, attemptId, observedAt = new Date().toISOString() }) {
-    if (!isMockEnabled() || !assignmentId || attemptId == null) return false
+  recordVisible({ assignmentId, attemptId, observedAt = new Date().toISOString(), durationMs }) {
+    if (!assignmentId || attemptId == null) return false
+    if (!isMockEnabled()) {
+      return proctoringApi.recordEvent({ attemptId, eventType: 'tab_visible', observedAt, durationMs }).catch(() => null)
+    }
 
     const events = readEvents()
-    const transition = latestTransition(events, attemptKey(assignmentId, attemptId))
+    const transition = latestTransition(events, attemptKey(assignmentId, attemptId), ['tab_hidden', 'tab_visible'])
     if (transition?.eventType !== 'tab_hidden') return false
 
     events.push(makeEvent({
@@ -102,9 +110,59 @@ export const proctoringTabAdapter = {
       attemptId,
       eventType: 'tab_visible',
       observedAt,
+      durationMs,
       relatedEventId: transition.clientEventId,
     }))
     writeEvents(events)
     return true
   },
+
+  recordFullscreenExited({ assignmentId, attemptId, observedAt = new Date().toISOString(), durationMs }) {
+    if (!assignmentId || attemptId == null) return false
+    if (!isMockEnabled()) {
+      return proctoringApi.recordEvent({ attemptId, eventType: 'fullscreen_exited', observedAt, durationMs }).catch(() => null)
+    }
+    const events = readEvents()
+    if (latestTransition(events, attemptKey(assignmentId, attemptId), ['fullscreen_exited', 'fullscreen_entered'])?.eventType === 'fullscreen_exited') return false
+    events.push(makeEvent({ assignmentId, attemptId, eventType: 'fullscreen_exited', observedAt, durationMs }))
+    writeEvents(events)
+    return true
+  },
+
+  recordFullscreenEntered({ assignmentId, attemptId, observedAt = new Date().toISOString(), durationMs }) {
+    if (!assignmentId || attemptId == null) return false
+    if (!isMockEnabled()) {
+      return proctoringApi.recordEvent({ attemptId, eventType: 'fullscreen_entered', observedAt, durationMs }).catch(() => null)
+    }
+    const events = readEvents()
+    if (latestTransition(events, attemptKey(assignmentId, attemptId), ['fullscreen_exited', 'fullscreen_entered'])?.eventType !== 'fullscreen_exited') return false
+    events.push(makeEvent({ assignmentId, attemptId, eventType: 'fullscreen_entered', observedAt, durationMs }))
+    writeEvents(events)
+    return true
+  },
+
+  recordFocusLost({ assignmentId, attemptId, observedAt = new Date().toISOString(), durationMs }) {
+    if (!assignmentId || attemptId == null) return false
+    if (!isMockEnabled()) {
+      return proctoringApi.recordEvent({ attemptId, eventType: 'focus_lost', observedAt, durationMs }).catch(() => null)
+    }
+    const events = readEvents()
+    if (latestTransition(events, attemptKey(assignmentId, attemptId), ['focus_lost', 'focus_returned'])?.eventType === 'focus_lost') return false
+    events.push(makeEvent({ assignmentId, attemptId, eventType: 'focus_lost', observedAt, durationMs }))
+    writeEvents(events)
+    return true
+  },
+
+  recordFocusReturned({ assignmentId, attemptId, observedAt = new Date().toISOString(), durationMs }) {
+    if (!assignmentId || attemptId == null) return false
+    if (!isMockEnabled()) {
+      return proctoringApi.recordEvent({ attemptId, eventType: 'focus_returned', observedAt, durationMs }).catch(() => null)
+    }
+    const events = readEvents()
+    if (latestTransition(events, attemptKey(assignmentId, attemptId), ['focus_lost', 'focus_returned'])?.eventType !== 'focus_lost') return false
+    events.push(makeEvent({ assignmentId, attemptId, eventType: 'focus_returned', observedAt, durationMs }))
+    writeEvents(events)
+    return true
+  },
 }
+import { proctoringApi } from './proctoring-api.js'
