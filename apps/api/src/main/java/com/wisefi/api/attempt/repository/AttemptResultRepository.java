@@ -1,5 +1,6 @@
 package com.wisefi.api.attempt.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -8,7 +9,9 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface AttemptResultRepository extends JpaRepository<AttemptResultEntity, Long> {
 	@Query("""
@@ -27,4 +30,12 @@ public interface AttemptResultRepository extends JpaRepository<AttemptResultEnti
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select r from AttemptResultEntity r where r.attemptId = :attemptId and r.analysisStatus = 'queued'")
 	Optional<AttemptResultEntity> lockQueuedAnalysis(long attemptId);
+
+	@Modifying
+	@Query("""
+			update AttemptResultEntity r
+			set r.resultsViewedAt = :viewedAt
+			where r.attemptId = :attemptId and r.resultsViewedAt is null
+			""")
+	int markResultsViewedIfUnset(@Param("attemptId") long attemptId, @Param("viewedAt") Instant viewedAt);
 }

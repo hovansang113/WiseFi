@@ -114,7 +114,8 @@ CREATE TABLE attempt_results (
     ai_draft_score NUMERIC(12, 3),
     teacher_score NUMERIC(12, 3),
     reviewed_at TIMESTAMP(6) WITH TIME ZONE,
-    released_at TIMESTAMP(6) WITH TIME ZONE
+    released_at TIMESTAMP(6) WITH TIME ZONE,
+    results_viewed_at TIMESTAMP(6) WITH TIME ZONE
 );
 
 CREATE TABLE writing_drafts (
