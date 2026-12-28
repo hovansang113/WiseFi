@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '@wisefi/auth'
+import { apiFetch } from '@wisefi/auth/api-fetch'
 import './classroom-manager.css'
 import mark from './assets/wise-fi-mark.svg'
 import chevron from './assets/chevron-down.svg'
@@ -14,7 +15,7 @@ import bell from './assets/bell.svg'
 import addClass from './assets/add-class.svg'
 
 async function request(path, token, options = {}) {
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     ...options,
     headers: { Accept: 'application/json', Authorization: `Bearer ${token}`,
       ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },

@@ -127,6 +127,7 @@ export function buildSubmissionViewModel(apiData, fallbackAssignment = null, rou
     autoSubmitted,
     teacherApproved,
     automaticResult,
+    correctAnswers: apiData?.correctAnswers ?? {},
     submittedAt,
     cutoffAt,
     gradedAt: automaticResult?.gradedAt || apiData?.gradedAt || source.gradedAt || null,

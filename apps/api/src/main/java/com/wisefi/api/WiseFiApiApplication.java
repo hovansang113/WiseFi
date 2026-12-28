@@ -9,5 +9,4 @@ public class WiseFiApiApplication {
 	public static void main(String[] args) {
 		SpringApplication.run(WiseFiApiApplication.class, args);
 	}
-
 }

@@ -1,3 +1,4 @@
+import { apiFetch } from '@wisefi/auth/api-fetch'
 import { dashboardApi } from './dashboard-api.js'
 import { studentClassroomMockAdapter } from './student-classroom-mock.js'
 import { JOIN_ERROR_CODES, normalizeJoinCode } from '../lib/join-code.js'
@@ -30,7 +31,7 @@ async function postStudentJson(path, payload) {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
     const token = getAuthToken()
-    const response = await fetch(`/api/student/${path}`, {
+    const response = await apiFetch(`/api/student/${path}`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',

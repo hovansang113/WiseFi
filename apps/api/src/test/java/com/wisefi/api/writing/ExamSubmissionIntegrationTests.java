@@ -42,6 +42,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -55,6 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 		"spring.datasource.password=",
 		"spring.sql.init.mode=always",
 		"spring.sql.init.schema-locations=classpath:writing-draft-test-schema.sql",
+		"wisefi.web.allowed-origin=https://wisefi.example.test",
 		"wisefi.classroom.join-code-encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
 		"wisefi.attempt-expiration-poll-ms=3600000",
 		"wisefi.grading.poll-ms=3600000"
@@ -62,6 +64,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ExamSubmissionIntegrationTests {
 	private static final String PASSWORD = "sample test passphrase";
+	private static final String WEB_ORIGIN = "https://wisefi.example.test";
 
 	@Autowired
 	private RegistrationService registration;
@@ -92,6 +95,22 @@ class ExamSubmissionIntegrationTests {
 		byte[] key = new byte[32];
 		new SecureRandom().nextBytes(key);
 		properties.add("wisefi.jwt.secret", () -> Base64.getEncoder().encodeToString(key));
+	}
+
+	@Test
+	void listeningCorsAllowsTheConfiguredFrontendOnly() throws Exception {
+		String playbackPath = "/api/student/assignments/1/listening/play";
+		mvc.perform(options(playbackPath).header(HttpHeaders.ORIGIN, WEB_ORIGIN)
+						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization"))
+				.andExpect(status().isOk())
+				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, WEB_ORIGIN))
+				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "X-Listening-Plays-Remaining"));
+		mvc.perform(options(playbackPath).header(HttpHeaders.ORIGIN, "https://another.example.test")
+						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+				.andExpect(status().isForbidden());
+		mvc.perform(post(playbackPath).header(HttpHeaders.ORIGIN, WEB_ORIGIN))
+				.andExpect(status().isUnauthorized());
 	}
 
 	@Test
@@ -238,7 +257,11 @@ class ExamSubmissionIntegrationTests {
 				List.of(new FeedbackNote("Grammar", "Cần luyện ngữ pháp.", "Làm thêm bài chia động từ.")));
 
 		mvc.perform(post(assignment + "/attempt/start").header(HttpHeaders.AUTHORIZATION, student))
-				.andExpect(status().isOk());
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.correctAnswers").doesNotExist());
+		mvc.perform(get(assignment + "/submission").header(HttpHeaders.AUTHORIZATION, student))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.correctAnswers").doesNotExist());
 		mvc.perform(post(assignment + "/attempt/submit").header(HttpHeaders.AUTHORIZATION, student)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
@@ -254,7 +277,8 @@ class ExamSubmissionIntegrationTests {
 				.andExpect(jsonPath("$.automaticResult.incorrectCount").value(1))
 				.andExpect(jsonPath("$.automaticResult.details.reviewCount").value(1))
 				.andExpect(jsonPath("$.automaticResult.details.items.q1.status").value("incorrect"))
-				.andExpect(jsonPath("$.automaticResult.details.items.q1.correctAnswer").doesNotExist())
+				.andExpect(jsonPath("$.correctAnswers.q1").value("A"))
+				.andExpect(jsonPath("$.correctAnswers.q2").doesNotExist())
 				.andExpect(jsonPath("$.automaticResult.analysisStatus").value("queued"));
 
 		gradingWorker.processPending();
@@ -318,6 +342,8 @@ class ExamSubmissionIntegrationTests {
 				.andExpect(jsonPath("$.autoSubmitted").value(true))
 				.andExpect(jsonPath("$.automaticResult.correctCount").value(1))
 				.andExpect(jsonPath("$.automaticResult.blankCount").value(1))
+				.andExpect(jsonPath("$.correctAnswers.q1").value("A"))
+				.andExpect(jsonPath("$.correctAnswers.q2").doesNotExist())
 				.andExpect(jsonPath("$.automaticResult.score").value(10));
 
 		// Confirming after auto-finalization succeeds idempotently and preserves cutoff timestamp

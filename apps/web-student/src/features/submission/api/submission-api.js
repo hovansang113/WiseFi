@@ -1,3 +1,4 @@
+import { apiFetch } from '@wisefi/auth/api-fetch'
 import { studentClassroomMockAdapter } from '../../dashboard/api/student-classroom-mock.js'
 
 const REQUEST_TIMEOUT_MS = 5000
@@ -18,7 +19,7 @@ async function fetchSubmissionFromServer(assignmentId) {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
     const token = getAuthToken()
-    const response = await fetch(`/api/student/assignments/${assignmentId}/submission`, {
+    const response = await apiFetch(`/api/student/assignments/${assignmentId}/submission`, {
       headers: {
         Accept: 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

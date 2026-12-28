@@ -114,3 +114,21 @@ Set WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY as a GitHub staging secret alongside 
 - Push hoặc merge vào `main` chạy lại CI, sau đó publish ba image lên GHCR. Workflow ghi digest của từng image để deploy đúng bản đã xuất.
 - Để deploy staging, máy đích dùng Linux x64 chạy Docker Compose và được đăng ký làm self-hosted runner với nhãn `wisefi-staging`. Tạo GitHub Environment `staging`, đặt hai secret `MYSQL_PASSWORD` và `WISEFI_JWT_SECRET`, rồi chạy thủ công **WiseFi CD** trên `main` với tùy chọn **deploy_staging**.
 - Staging dùng Compose project `wisefi-staging` và file `compose.staging.yaml` để kéo image theo digest. Cổng 5173, 5174, 5050 và cổng MySQL trong Compose cần trống trên máy staging.
+
+## Nối GitHub Pages với backend trên Oracle Cloud
+
+Trên VM Linux có Docker Compose, checkout `main`, tạo `.env` từ `.env.example` và đặt `MYSQL_PASSWORD`, `WISEFI_JWT_SECRET`, `WISEFI_CLASSROOM_INVITE_ENCRYPTION_KEY`. Hai khóa là hai giá trị riêng, mỗi khóa tạo bằng `openssl rand -base64 32`. Giữ khóa mã mời cùng bản sao lưu database. Đặt `OPENROUTER_API_KEY` nếu cần tạo đề bằng AI.
+
+```dotenv
+WISEFI_WEB_ORIGIN=https://hovansang113.github.io
+WISEFI_STUDENT_URL='https://hovansang113.github.io/WiseFi/student/#'
+```
+
+```bash
+docker compose up -d --build api
+curl --fail http://127.0.0.1:5050/actuator/health
+```
+
+Compose khởi động MySQL cùng API. Flyway tạo schema khi dùng volume `mysql-data` mới. Build trực tiếp trên VM Ampere tạo image ARM64 từ source. Public API qua HTTPS bằng reverse proxy hoặc tunnel trỏ tới `127.0.0.1:5050`. Giữ MySQL trong mạng Compose.
+
+Trong repo GitHub, vào **Settings → Secrets and variables → Actions → Variables**, đặt biến `WISEFI_PUBLIC_API_ORIGIN` bằng origin HTTPS của API, ví dụ `https://api.example.com`. Sau đó chạy lại workflow **Deploy WiseFi frontends** trên `main`. Khi chưa có biến này, hai trang giữ chế độ xem giao diện.

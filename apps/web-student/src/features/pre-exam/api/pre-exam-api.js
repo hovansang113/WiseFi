@@ -1,3 +1,4 @@
+import { apiFetch } from '@wisefi/auth/api-fetch'
 import { studentClassroomMockAdapter } from '../../dashboard/api/student-classroom-mock.js'
 import { normalizePreExamInfo } from '../lib/pre-exam-readiness.js'
 
@@ -19,7 +20,7 @@ async function fetchPreExamFromServer(assignmentId) {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
     const token = getAuthToken()
-    const response = await fetch(`/api/student/assignments/${assignmentId}/pre-exam`, {
+    const response = await apiFetch(`/api/student/assignments/${assignmentId}/pre-exam`, {
       headers: {
         Accept: 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
