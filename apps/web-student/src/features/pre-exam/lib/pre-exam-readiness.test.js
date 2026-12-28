@@ -21,6 +21,8 @@ test('AC1: normalizePreExamInfo preserves metadata & monitoring flags and strips
     wordCountMin: 120,
     wordCountMax: 150,
     monitorTab: true,
+    monitorCamera: true,
+    monitorFullscreen: true,
     recordingRequired: true,
     questions: [{ prompt: 'MUST NEVER LEAK' }],
     instructions: 'SECRET',
@@ -69,6 +71,32 @@ test('AC2: Exam requiring camera requests permission, blocks when denied, and re
   assert.equal(grantedResult.allowed, true)
   assert.equal(grantedResult.cameraChecked, true)
   assert.equal(trackStopped, true)
+})
+
+test('AC2b: Exam follows teacher camera/fullscreen settings', async () => {
+  const examInfo = normalizePreExamInfo({
+    assignmentId: 509,
+    mode: 'exam',
+    monitorCamera: false,
+    monitorFullscreen: false,
+  })
+  assert.equal(examInfo.cameraRequired, false)
+  assert.equal(examInfo.monitorFullscreen, false)
+
+  let trackStopped = false
+  const stream = {
+    getVideoTracks: () => [{ readyState: 'live' }],
+    getTracks: () => [{ stop: () => { trackStopped = true } }],
+  }
+  const result = await verifyPreExamReadiness({
+    info: examInfo,
+    retainCameraStream: true,
+    mediaDevices: { async getUserMedia() { return stream } },
+  })
+  assert.equal(result.allowed, true)
+  assert.equal(result.cameraChecked, false)
+  assert.equal(result.stream, undefined)
+  assert.equal(trackStopped, false)
 })
 
 test('AC3: Exam before scheduled open time computes countdown and blocks access without calling camera', async () => {

@@ -57,6 +57,8 @@ class StudentPreExamServiceTests {
 				Instant.parse("2026-12-26T14:00:00Z"),
 				true,
 				true,
+				true,
+				false,
 				null,
 				null,
 				null
@@ -72,6 +74,7 @@ class StudentPreExamServiceTests {
 		assertEquals(150, info.wordCountMax());
 		assertTrue(info.monitorTab());
 		assertTrue(info.cameraRequired());
+		assertFalse(info.monitorFullscreen());
 		assertFalse(info.lockedBeforeStart());
 
 		String serialized = mapper.writeValueAsString(info);
@@ -94,6 +97,8 @@ class StudentPreExamServiceTests {
 				Instant.parse("2026-12-23T08:00:00Z"),
 				futureStart,
 				Instant.parse("2026-12-25T08:00:00Z"),
+				true,
+				true,
 				true,
 				true,
 				null,
@@ -128,6 +133,8 @@ class StudentPreExamServiceTests {
 				Instant.parse("2026-12-28T14:00:00Z"),
 				true,
 				true,
+				true,
+				true,
 				null,
 				null,
 				null
@@ -139,6 +146,7 @@ class StudentPreExamServiceTests {
 		assertEquals("practice", info.mode());
 		assertFalse(info.cameraRequired());
 		assertFalse(info.monitorTab());
+		assertFalse(info.monitorFullscreen());
 		assertNull(info.durationSeconds());
 		assertEquals(80, info.wordCountMin());
 		assertEquals(80, info.wordCountMax());

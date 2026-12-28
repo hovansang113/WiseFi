@@ -17,6 +17,11 @@ public record AssignmentSummary(
 		int tabLeaveCount,
 		BigDecimal averageScore,
 		String status,
-		Instant assignedAt
+		Instant assignedAt,
+		boolean monitorTab,
+		boolean monitorCamera,
+		boolean monitorFullscreen,
+		boolean active,
+		long startedAttemptCount
 ) {
 }

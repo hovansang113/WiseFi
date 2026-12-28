@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.wisefi.api.assignment.dto.AssignExamRequest;
+import com.wisefi.api.assignment.dto.UpdateAssignmentManagementRequest;
 import com.wisefi.api.assignment.dto.response.AssignedExamResponse;
 import com.wisefi.api.assignment.entity.AssignmentEntity;
 import com.wisefi.api.assignment.repository.AssignmentRepository;
@@ -39,7 +40,9 @@ public class ExamAssignmentService {
 		}
 		if (request.mode() == AssignExamRequest.Mode.PRACTICE
 				&& (request.durationMinutes() != null || Boolean.TRUE.equals(request.monitorTab())
-						|| Boolean.TRUE.equals(request.recordingRequired()))) {
+						|| Boolean.TRUE.equals(request.recordingRequired())
+						|| Boolean.TRUE.equals(request.monitorCamera())
+						|| Boolean.TRUE.equals(request.monitorFullscreen()))) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Practice không dùng giới hạn giờ hoặc giám sát.");
 		}
 		if (request.dueAt() != null && !request.dueAt().isAfter(Instant.now())) {
@@ -73,11 +76,40 @@ public class ExamAssignmentService {
 						durationSeconds == 0 ? null : durationSeconds,
 						request.mode() == AssignExamRequest.Mode.EXAM && Boolean.TRUE.equals(request.monitorTab()),
 						request.mode() == AssignExamRequest.Mode.EXAM && Boolean.TRUE.equals(request.recordingRequired()),
+						request.mode() == AssignExamRequest.Mode.EXAM && (request.monitorCamera() == null
+								? Boolean.TRUE.equals(request.recordingRequired()) : Boolean.TRUE.equals(request.monitorCamera())),
+						request.mode() == AssignExamRequest.Mode.EXAM && Boolean.TRUE.equals(request.monitorFullscreen()),
 						request.dueAt(), request.rubric().name().toLowerCase(java.util.Locale.ROOT)))
 				.toList());
 		return created.stream().map(item -> new AssignedExamResponse(item.getId(), item.getClassroomId(),
 				item.getExamVersionId(), version.getTitle(), item.getMode(), item.getDurationSeconds(), item.isMonitorTab(),
-				item.isRecordingRequired(), item.getDueAt(), item.getRubric())).toList();
+				item.isRecordingRequired(), item.isMonitorCamera(), item.isMonitorFullscreen(), item.getDueAt(), item.getRubric())).toList();
+	}
+
+	@Transactional
+	public void updateManagement(long teacherId, long assignmentId, UpdateAssignmentManagementRequest request) {
+		var assignment = assignments.findOwnedForUpdate(assignmentId, teacherId)
+				.orElseThrow(ExamAssignmentService::notFound);
+		boolean monitorTab = Boolean.TRUE.equals(request.monitorTab());
+		boolean monitorCamera = Boolean.TRUE.equals(request.monitorCamera());
+		boolean monitorFullscreen = Boolean.TRUE.equals(request.monitorFullscreen());
+		boolean active = Boolean.TRUE.equals(request.active());
+		if (!"exam".equalsIgnoreCase(assignment.getMode())
+				&& (monitorTab || monitorCamera || monitorFullscreen)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Practice khÃ´ng dÃ¹ng giÃ¡m sÃ¡t phÃ²ng thi.");
+		}
+
+		boolean policyChanged = assignment.isMonitorTab() != monitorTab
+				|| assignment.isMonitorCamera() != monitorCamera
+				|| assignment.isMonitorFullscreen() != monitorFullscreen;
+		boolean activeChanged = assignment.isActive() != active;
+		if ((policyChanged || activeChanged) && assignments.countStartedAttempts(assignmentId) > 0) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT,
+					"KhÃ´ng thá»ƒ sá»­a yÃªu cáº§u hoáº·c thu há»“i bÃ i sau khi há»c sinh báº¯t Ä‘áº§u lÃ m.");
+		}
+		if (policyChanged || activeChanged) {
+			assignment.updateManagement(monitorTab, monitorCamera, monitorFullscreen, active);
+		}
 	}
 
 	private static ResponseStatusException notFound() {

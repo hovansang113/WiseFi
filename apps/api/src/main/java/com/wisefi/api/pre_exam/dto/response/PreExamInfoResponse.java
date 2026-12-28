@@ -21,6 +21,7 @@ public record PreExamInfoResponse(
 		Integer wordCountMax,
 		boolean monitorTab,
 		boolean cameraRequired,
+		boolean monitorFullscreen,
 		Long attemptId
 ) {
 }

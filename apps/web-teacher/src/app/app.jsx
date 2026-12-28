@@ -13,6 +13,7 @@ import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
 import { TeacherExamPage } from '../features/exams/pages/teacher-exam-page.jsx'
 import { WritingCriteriaPage } from '../features/exams/pages/writing-criteria-page.jsx'
 import { AssignmentSubmissionsPage } from '../features/submissions/pages/assignment-submissions-page.jsx'
+import { TeacherProctorReviewPage } from '../features/proctoring/pages/teacher-proctor-review-page.jsx'
 
 const AppRouter = import.meta.env.MODE === 'pages' ? HashRouter : BrowserRouter
 
@@ -202,6 +203,13 @@ function TeacherClassDetailRoute({
         onOpenAssignmentSubmissions={(assignmentId) =>
           navigate(`/classes/${classId}/assignments/${assignmentId}/submissions`)
         }
+        onReviewMonitoring={(assignment) => navigate(
+          `/classes/${classId}/assignments/${assignment.id}/monitoring`,
+        )}
+        onManageAssignment={async (assignmentId, settings) => {
+          await dashboardApi.updateAssignmentManagement(assignmentId, settings)
+          setDetailReloadTick((tick) => tick + 1)
+        }}
       />
     </TeacherShell>
   )
@@ -262,6 +270,87 @@ function TeacherAssignmentSubmissionsRoute({ dashboard, loggingOut, onLogout }) 
         onBack={() => navigate(`/classes/${classId}/submissions`)}
         onAssignmentLoaded={handleAssignmentLoaded}
       />
+    </TeacherShell>
+  )
+}
+
+function TeacherProctorReviewRoute({ dashboard, loading, error, loggingOut, onLogout }) {
+  const { classId, assignmentId } = useParams()
+  const navigate = useNavigate()
+  const [classDetail, setClassDetail] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(true)
+  const [detailError, setDetailError] = useState(false)
+
+  useEffect(() => {
+    if (!classId) {
+      setDetailLoading(false)
+      setDetailError(true)
+      return undefined
+    }
+    if (!dashboard) {
+      if (!loading) {
+        setDetailLoading(false)
+        setDetailError(true)
+      }
+      return undefined
+    }
+    const controller = new AbortController()
+    setDetailLoading(true)
+    setDetailError(false)
+    dashboardApi.getClassDetail(classId, controller.signal)
+      .then((data) => {
+        setClassDetail(data)
+        setDetailLoading(false)
+      })
+      .catch((error) => {
+        if (error?.name === 'AbortError') return
+        setClassDetail(null)
+        setDetailError(true)
+        setDetailLoading(false)
+      })
+    return () => controller.abort()
+  }, [classId, dashboard, loading])
+
+  const classroom = dashboard?.classes?.find((item) => String(item.id) === String(classId))
+  const assignment = classDetail?.assignments?.find((item) => String(item.id) === String(assignmentId))
+
+  return (
+    <TeacherShell
+      teacher={dashboard?.teacher}
+      classes={dashboard?.classes || []}
+      selectedClass={classroom}
+      activeNav="submissions"
+      breadcrumb={
+        <>
+          <button type="button" onClick={() => navigate(`/classes/${classId}`)} className="text-[var(--color-text-muted)] hover:underline">
+            {classroom?.displayCode || 'Lớp học'}
+          </button>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="font-semibold text-[var(--color-text-primary)]">Nhật ký giám sát</span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onSelectClass={(id) => navigate(`/classes/${id}`)}
+      onOpenProfile={() => navigate('/profile')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      {loading || detailLoading ? (
+        <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-8 text-center text-[13px]" aria-busy="true">Đang tải bài thi…</div>
+      ) : error || detailError || !assignment || assignment.mode !== 'exam' ? (
+        <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-8 text-center">
+          <h1 className="font-semibold text-[var(--color-text-primary)]">Không tìm thấy bài thi</h1>
+          <p className="mt-1 text-[13px] text-[var(--color-text-secondary)]">Bài thi không tồn tại hoặc bạn chưa được phân công phụ trách lớp.</p>
+          <button type="button" onClick={() => navigate(`/classes/${classId}`)} className="mt-3 font-semibold text-[var(--color-text-teacher)] hover:underline">Quay lại lớp</button>
+        </div>
+      ) : (
+        <TeacherProctorReviewPage
+          assignmentId={assignment.id}
+          assignmentTitle={assignment.title}
+          className={classroom?.displayCode || classroom?.name}
+          onBack={() => navigate(`/classes/${classId}`)}
+        />
+      )}
     </TeacherShell>
   )
 }
@@ -600,6 +689,18 @@ function TeacherWorkspace() {
           element={
             <TeacherAssignmentSubmissionsRoute
               dashboard={dashboard}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+            />
+          }
+        />
+        <Route
+          path="/classes/:classId/assignments/:assignmentId/monitoring"
+          element={
+            <TeacherProctorReviewRoute
+              dashboard={dashboard}
+              loading={loading}
+              error={error}
               loggingOut={loggingOut}
               onLogout={handleLogout}
             />

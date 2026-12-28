@@ -40,6 +40,10 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 
 		boolean getRecordingRequired();
 
+		boolean getMonitorCamera();
+
+		boolean getMonitorFullscreen();
+
 		Long getAttemptId();
 
 		String getAttemptStatus();
@@ -87,6 +91,8 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 				a.dueAt as dueAt,
 				a.monitorTab as monitorTab,
 				a.recordingRequired as recordingRequired,
+				a.monitorCamera as monitorCamera,
+				a.monitorFullscreen as monitorFullscreen,
 				att.id as attemptId,
 				att.status as attemptStatus,
 				res.gradingStatus as gradingStatus,
@@ -99,6 +105,7 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 			left join AttemptResultEntity res on res.attemptId = att.id
 				and (a.mode <> 'exam' or res.reviewStatus = 'sent')
 			where c.archivedAt is null
+			  and (a.active = true or att.startedAt is not null)
 			order by a.assignedAt desc, a.id desc
 			""")
 	List<StudentAssignmentRow> findAllAssignmentsForStudent(@Param("studentId") long studentId);
@@ -114,6 +121,8 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 				a.dueAt as dueAt,
 				a.monitorTab as monitorTab,
 				a.recordingRequired as recordingRequired,
+				a.monitorCamera as monitorCamera,
+				a.monitorFullscreen as monitorFullscreen,
 				att.id as attemptId,
 				att.status as attemptStatus,
 				res.gradingStatus as gradingStatus,
@@ -127,6 +136,7 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 				and (a.mode <> 'exam' or res.reviewStatus = 'sent')
 			where a.classroomId = :classroomId
 				and c.archivedAt is null
+				and (a.active = true or att.startedAt is not null)
 			order by a.assignedAt desc, a.id desc
 			""")
 	List<StudentAssignmentRow> findAssignmentsForStudentInClass(

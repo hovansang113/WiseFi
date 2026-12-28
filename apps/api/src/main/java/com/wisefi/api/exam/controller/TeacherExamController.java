@@ -3,6 +3,7 @@ package com.wisefi.api.exam.controller;
 import java.util.List;
 
 import com.wisefi.api.assignment.dto.AssignExamRequest;
+import com.wisefi.api.assignment.dto.UpdateAssignmentManagementRequest;
 import com.wisefi.api.assignment.dto.response.AssignedExamResponse;
 import com.wisefi.api.assignment.service.ExamAssignmentService;
 import com.wisefi.api.exam.dto.request.GenerateExamRequest;
@@ -119,6 +120,13 @@ public class TeacherExamController {
 	public List<AssignedExamResponse> assign(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
 			@Valid @RequestBody AssignExamRequest request) {
 		return assignments.assign(teacherId(jwt), id, request);
+	}
+
+	@PutMapping("/assignments/{assignmentId}/management")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void updateAssignmentManagement(@AuthenticationPrincipal Jwt jwt,
+			@PathVariable long assignmentId, @Valid @RequestBody UpdateAssignmentManagementRequest request) {
+		assignments.updateManagement(teacherId(jwt), assignmentId, request);
 	}
 
 	private static long teacherId(Jwt jwt) {

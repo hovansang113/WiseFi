@@ -88,6 +88,7 @@ export function WritingEditorPage({
   onBackToClass,
   onBackToDashboard,
   onUnauthorized,
+  onAttemptStarted,
   onSubmitted,
 }) {
   const {
@@ -119,6 +120,7 @@ export function WritingEditorPage({
     assignmentId,
     studentId: student?.id,
     onUnauthorized,
+    onAttemptStarted,
     onSubmitted,
   })
 
@@ -166,6 +168,8 @@ export function WritingEditorPage({
 
   const title = assignment?.title || `Bài tập #${assignmentId}`
   const isExamMode = assignment?.mode === 'exam'
+  const monitoringPaused = isExamMode && Boolean(tabMonitoring?.requiresResume)
+  const canEdit = editable && !monitoringPaused
   const questions = Array.isArray(assignment?.questions) ? assignment.questions : []
   const sections = Array.isArray(assignment?.sections) ? assignment.sections : []
   const hasTeacherQuestions = questions.length > 0
@@ -232,6 +236,7 @@ export function WritingEditorPage({
   }
 
   const handleRequestSubmit = () => {
+    if (!canEdit) return
     clearSubmitError?.()
     const result = validateExamSubmission({
       questions,
@@ -252,6 +257,7 @@ export function WritingEditorPage({
   }
 
   const handleConfirmManualSubmit = async () => {
+    if (!canEdit) return
     const ok = await submitNow({ timedOut: false, contentSnapshot: content })
     if (ok) {
       setConfirmDialogOpen(false)
@@ -259,6 +265,7 @@ export function WritingEditorPage({
   }
 
   const handleAnswerChange = (questionId, value) => {
+    if (!canEdit) return
     onChangeAnswer(questionId, value)
     if (validationResult) {
       setValidationResult(null)
@@ -266,6 +273,7 @@ export function WritingEditorPage({
   }
 
   const handleContentChange = (value) => {
+    if (!canEdit) return
     onChangeContent(value)
     if (validationResult) {
       setValidationResult(null)
@@ -315,10 +323,10 @@ export function WritingEditorPage({
               ← Về lớp {assignment.classroomCode || ''}
             </WiseFiButton>
           )}
-          {editable && (
+          {canEdit && (
             <WiseFiButton
               variant="primary"
-              disabled={submitting}
+              disabled={submitting || monitoringPaused}
               onClick={handleRequestSubmit}
               data-testid="submit-exam-button"
             >
@@ -442,7 +450,7 @@ export function WritingEditorPage({
                       )}
                       {section.listening && (
                         <ListeningPlayer key={assignmentId} assignmentId={assignmentId}
-                          enabled={editable && !timeExpired && !submitting && attemptStatus === 'in_progress'}
+                          enabled={canEdit && !timeExpired && !submitting && attemptStatus === 'in_progress'}
                           stopOnHidden={Boolean(assignment.monitorTab)} />
                       )}
                     </div>
@@ -525,7 +533,7 @@ export function WritingEditorPage({
                                 selected
                                   ? 'border-[var(--color-action-teacher)] bg-[var(--color-bg-teacher-soft)] text-[var(--color-text-primary)]'
                                   : 'border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[#f8fafc]',
-                                !editable && 'cursor-not-allowed opacity-75',
+                                !canEdit && 'cursor-not-allowed opacity-75',
                               )}
                             >
                               <input
@@ -533,7 +541,7 @@ export function WritingEditorPage({
                                 name={`question-${question.id}`}
                                 value={optionKey}
                                 checked={selected}
-                                disabled={!editable}
+                                disabled={!canEdit}
                                 onChange={() => handleAnswerChange(question.id, optionKey)}
                                 className="mt-1 accent-[var(--color-action-teacher)]"
                               />
@@ -552,12 +560,12 @@ export function WritingEditorPage({
                         aria-label={`Câu trả lời câu ${questionNumber}`}
                         value={currentAnswer}
                         onChange={(event) => handleAnswerChange(question.id, event.target.value)}
-                        readOnly={!editable}
+                        readOnly={!canEdit}
                         placeholder="Nhập câu trả lời của bạn tại đây..."
                         rows={question.type === 'ESSAY' ? 8 : 2}
                         className={cn(
                           'w-full resize-y rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-3.5 text-[15px] leading-[24px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-teacher)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action-teacher)]/20',
-                          !editable &&
+                          !canEdit &&
                             'cursor-not-allowed bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)]',
                         )}
                       />
@@ -576,15 +584,15 @@ export function WritingEditorPage({
             <div className="flex flex-wrap items-center gap-2">
               <WiseFiButton
                 variant="outline"
-                disabled={!editable || saveState === SAVE_STATES.SAVING || !hasUnsavedChanges}
+                disabled={!canEdit || saveState === SAVE_STATES.SAVING || !hasUnsavedChanges}
                 onClick={() => void saveNow()}
               >
                 {saveState === SAVE_STATES.SAVING ? 'Đang lưu...' : 'Lưu nháp'}
               </WiseFiButton>
-              {editable && (
+              {canEdit && (
                 <WiseFiButton
                   variant="primary"
-                  disabled={submitting}
+                  disabled={submitting || monitoringPaused}
                   onClick={handleRequestSubmit}
                 >
                   {submitting ? 'Đang nộp...' : 'Nộp bài →'}
@@ -648,7 +656,7 @@ export function WritingEditorPage({
               aria-label="Nội dung bài viết"
               value={content}
               onChange={(event) => handleContentChange(event.target.value)}
-              readOnly={!editable}
+              readOnly={!canEdit}
               placeholder="Bắt đầu viết bài của bạn tại đây..."
               rows={14}
               className={cn(
@@ -656,7 +664,7 @@ export function WritingEditorPage({
                 !showWordCounter || wordEval.isValid
                   ? 'border-[var(--color-border-default)] focus:border-[var(--color-action-teacher)] focus:ring-[var(--color-action-teacher)]/20'
                   : 'border-[var(--color-text-danger)] focus:border-[var(--color-text-danger)] focus:ring-[var(--color-text-danger)]/20',
-                !editable &&
+                !canEdit &&
                   'cursor-not-allowed bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)]',
               )}
             />
@@ -669,15 +677,15 @@ export function WritingEditorPage({
               <div className="flex items-center gap-2">
                 <WiseFiButton
                   variant="outline"
-                  disabled={!editable || saveState === SAVE_STATES.SAVING || !hasUnsavedChanges}
+                  disabled={!canEdit || saveState === SAVE_STATES.SAVING || !hasUnsavedChanges}
                   onClick={() => void saveNow()}
                 >
                   {saveState === SAVE_STATES.SAVING ? 'Đang lưu...' : 'Lưu nháp'}
                 </WiseFiButton>
-                {editable && (
+                {canEdit && (
                   <WiseFiButton
                     variant="primary"
-                    disabled={submitting}
+                    disabled={submitting || monitoringPaused}
                     onClick={handleRequestSubmit}
                   >
                     {submitting ? 'Đang nộp...' : 'Nộp bài →'}
@@ -710,14 +718,14 @@ export function WritingEditorPage({
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
               <WiseFiButton
                 variant="outline"
-                disabled={submitting}
+                disabled={submitting || monitoringPaused}
                 onClick={() => setConfirmDialogOpen(false)}
               >
                 Cancel
               </WiseFiButton>
               <WiseFiButton
                 variant="primary"
-                disabled={submitting}
+                disabled={submitting || monitoringPaused}
                 onClick={() => void handleConfirmManualSubmit()}
               >
                 {submitting ? 'Đang nộp...' : 'Confirm Submission'}

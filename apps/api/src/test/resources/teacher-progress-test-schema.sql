@@ -67,6 +67,9 @@ CREATE TABLE assignments (
     duration_seconds INTEGER,
     monitor_tab BOOLEAN NOT NULL DEFAULT FALSE,
     recording_required BOOLEAN NOT NULL DEFAULT FALSE,
+    monitor_camera BOOLEAN NOT NULL DEFAULT FALSE,
+    monitor_fullscreen BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     assigned_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

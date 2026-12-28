@@ -3,7 +3,7 @@ const MAX_STORED_EVENTS = 200
 let memoryEvents = []
 
 function isMockEnabled() {
-  return import.meta.env.DEV && import.meta.env.VITE_USE_PROCTORING_MOCK !== 'false'
+  return import.meta.env.DEV && import.meta.env.VITE_USE_PROCTORING_MOCK === 'true'
 }
 
 function readEvents() {
@@ -42,7 +42,10 @@ function createEventId() {
 }
 
 function recordTransition({ assignmentId, attemptId, eventType, observedAt }) {
-  if (!isMockEnabled() || !assignmentId || attemptId == null) return false
+	if (!assignmentId || attemptId == null) return false
+	if (!isMockEnabled()) {
+		return proctoringApi.recordEvent({ attemptId, eventType, observedAt }).catch(() => null)
+	}
 
   const events = readEvents()
   const transition = latestTransition(events, keyFor(assignmentId, attemptId))
@@ -67,9 +70,10 @@ function recordTransition({ assignmentId, attemptId, eventType, observedAt }) {
 
 export const proctoringCameraAdapter = {
   getSnapshot(assignmentId, attemptId) {
-    if (!isMockEnabled() || !assignmentId || attemptId == null) {
+		if (!assignmentId || attemptId == null) {
       return { enabled: false, interruptedCount: 0, isInterrupted: false }
     }
+		if (!isMockEnabled()) return { enabled: true, interruptedCount: 0, stoppedCount: 0, isInterrupted: false }
 
     const key = keyFor(assignmentId, attemptId)
     const events = readEvents().filter((event) => keyFor(event.assignmentId, event.attemptId) === key)
@@ -85,6 +89,10 @@ export const proctoringCameraAdapter = {
     return recordTransition({ ...details, eventType: 'camera_interrupted' })
   },
 
+	recordStarted(details) {
+		return recordTransition({ ...details, eventType: 'camera_started' })
+	},
+
   recordRecovered(details) {
     return recordTransition({ ...details, eventType: 'camera_recovered' })
   },
@@ -93,3 +101,4 @@ export const proctoringCameraAdapter = {
     return recordTransition({ ...details, eventType: 'camera_stopped' })
   },
 }
+import { proctoringApi } from './proctoring-api.js'

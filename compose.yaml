@@ -32,6 +32,11 @@ services:
       WISEFI_WEB_ORIGIN: ${WISEFI_WEB_ORIGIN:-}
       WISEFI_STUDENT_URL: ${WISEFI_STUDENT_URL:-http://localhost:5174}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+      WISEFI_PROCTOR_REVIEW_ENABLED: ${WISEFI_PROCTOR_REVIEW_ENABLED:-true}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_FEEDBACK_MODEL: ${GROQ_FEEDBACK_MODEL:-openai/gpt-oss-20b}
     ports:
@@ -49,7 +54,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-wisefi}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wisefi_local}
     ports:
-      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3308}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:

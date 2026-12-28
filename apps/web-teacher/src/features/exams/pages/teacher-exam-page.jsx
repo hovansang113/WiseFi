@@ -263,7 +263,8 @@ function AssignExamDialog({ exam, classes, classesLoading, classesError, assignm
       mode,
       durationMinutes: isExam ? Number(fields.get('durationMinutes')) : null,
       monitorTab: isExam && fields.has('monitorTab'),
-      recordingRequired: isExam && fields.has('recordingRequired'),
+      monitorCamera: isExam && fields.has('monitorCamera'),
+      monitorFullscreen: isExam && fields.has('monitorFullscreen'),
       dueAt: dueAtValue ? new Date(dueAtValue).toISOString() : null,
       rubric: fields.get('rubric'),
     })
@@ -306,7 +307,8 @@ function AssignExamDialog({ exam, classes, classesLoading, classesError, assignm
                 </label>
                 <div className="exam-assignment-options">
                   <label><input name="monitorTab" type="checkbox" /> <span><strong>Theo dõi rời tab</strong><small>Ghi nhận khi học sinh chuyển khỏi bài thi.</small></span></label>
-                  <label><input name="recordingRequired" type="checkbox" /> <span><strong>Yêu cầu camera</strong><small>Học sinh cần bật camera khi làm bài.</small></span></label>
+                  <label><input name="monitorCamera" type="checkbox" /> <span><strong>Yêu cầu camera</strong><small>Học sinh cần bật camera liên tục khi làm bài.</small></span></label>
+                  <label><input name="monitorFullscreen" type="checkbox" /> <span><strong>Yêu cầu toàn màn hình</strong><small>Học sinh cần vào lại toàn màn hình để tiếp tục nếu thoát ra.</small></span></label>
                 </div>
               </div>
             </>}

@@ -92,6 +92,7 @@ class StudentPreExamControllerTests {
 				150,
 				true,
 				true,
+				true,
 				null
 		);
 		when(preExamService.getPreExamInfo(7L, 501L)).thenReturn(Optional.of(response));

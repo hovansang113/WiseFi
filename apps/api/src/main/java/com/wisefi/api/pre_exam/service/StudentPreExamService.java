@@ -83,7 +83,8 @@ public class StudentPreExamService {
 				wordRange.min(),
 				wordRange.max(),
 				isExam && row.monitorTab(),
-				isExam && row.recordingRequired(),
+				isExam && (row.monitorCamera() || row.recordingRequired()),
+				isExam && row.monitorFullscreen(),
 				row.attemptId()
 		);
 	}

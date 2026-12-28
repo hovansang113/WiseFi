@@ -21,6 +21,8 @@ function getBadgeProps(assignment) {
       return { tone: 'amber', label: `Chờ kết quả chấm (${assignment.pendingReviewCount})` }
     case 'graded':
       return { tone: 'green', label: `Đã chấm (${assignment.readyCount}/${assignment.submittedCount})` }
+    case 'withdrawn':
+      return { tone: 'gray', label: 'Đã thu hồi' }
     case 'grading_failed':
       return { tone: 'red', label: 'Chấm bài thất bại' }
     default:
@@ -43,6 +45,7 @@ function getActionProps(assignment) {
 
 function formatDescription(assignment) {
   if (assignment.description) return assignment.description
+  if (assignment.status === 'withdrawn') return 'Đã thu hồi · Học sinh chưa bắt đầu không thể truy cập bài này.'
   if (assignment.status === 'in_progress') {
     const warnings = assignment.proctorWarningCount > 0 ? ` · ${assignment.proctorWarningCount} học sinh có cảnh báo` : ''
     const leaves = assignment.tabLeaveCount > 0 ? ` · ${assignment.tabLeaveCount} lượt rời tab` : ''
@@ -73,12 +76,46 @@ export function ClassDetailPage({
   onGenerateQr,
   onOpenExam,
   onOpenAssignmentSubmissions,
+  onReviewMonitoring,
+  onManageAssignment,
 }) {
   const [assignmentId, setAssignmentId] = useState(null)
   const [qrCodeDataUri, setQrCodeDataUri] = useState(null)
   const [qrLoading, setQrLoading] = useState(false)
   const [qrError, setQrError] = useState(false)
   const [copyState, setCopyState] = useState('idle')
+  const [managementTarget, setManagementTarget] = useState(null)
+  const [managementDraft, setManagementDraft] = useState(null)
+  const [managementError, setManagementError] = useState('')
+  const [managementBusy, setManagementBusy] = useState(false)
+
+  const openManagement = (assignment) => {
+    setManagementTarget(assignment)
+    setManagementDraft({
+      monitorCamera: assignment.monitorCamera,
+      monitorFullscreen: assignment.monitorFullscreen,
+      monitorTab: assignment.monitorTab,
+      active: assignment.active,
+    })
+    setManagementError('')
+  }
+
+  const saveManagement = async () => {
+    if (!managementTarget || !managementDraft || managementBusy) return
+    setManagementBusy(true)
+    setManagementError('')
+    try {
+      await onManageAssignment?.(managementTarget.id, managementDraft)
+      setManagementTarget(null)
+      setManagementDraft(null)
+    } catch (error) {
+      setManagementError(error?.status === 409
+        ? 'Học sinh đã bắt đầu bài này. Yêu cầu giám sát và trạng thái giao bài đã bị khóa.'
+        : 'Không thể lưu thay đổi. Hãy thử lại.')
+    } finally {
+      setManagementBusy(false)
+    }
+  }
 
   useEffect(() => {
     setQrCodeDataUri(null)
@@ -350,10 +387,69 @@ export function ClassDetailPage({
                   }}>
                   {action.label}
                 </WiseFiButton>
+                <WiseFiButton variant="outline" className="shrink-0 self-start sm:self-auto"
+                  onClick={() => openManagement(assignment)}>
+                  Quản lý bài
+                </WiseFiButton>
+                {assignment.mode === 'exam' && (
+                  <WiseFiButton variant="outline" className="shrink-0 self-start sm:self-auto"
+                    onClick={() => onReviewMonitoring?.(assignment)}>
+                    Xem log giám sát
+                  </WiseFiButton>
+                )}
               </article>
             )
           })}
         </section>
+      )}
+      {managementTarget && managementDraft && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !managementBusy) {
+            setManagementTarget(null)
+            setManagementDraft(null)
+          }
+        }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="assignment-management-title"
+            className="w-full max-w-[560px] space-y-5 rounded-[16px] border border-[var(--color-border-default)] bg-white p-5 shadow-xl sm:p-6">
+            <div>
+              <h2 id="assignment-management-title" className="text-[18px] font-bold text-[var(--color-text-primary)]">Quản lý bài đã giao</h2>
+              <p className="mt-1 text-[14px] text-[var(--color-text-secondary)]">{managementTarget.title}</p>
+              <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">Bạn có thể đổi yêu cầu giám sát hoặc thu hồi bài trước khi học sinh bắt đầu.</p>
+            </div>
+            {Number(managementTarget.startedAttemptCount) > 0 && (
+              <p role="status" className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900">
+                Đã có {managementTarget.startedAttemptCount} học sinh bắt đầu. Cấu hình giám sát và trạng thái giao bài đã khóa.
+              </p>
+            )}
+            <div className="space-y-2">
+              {[
+                ['monitorCamera', 'Yêu cầu camera', 'Học sinh cần bật camera liên tục trong bài thi.'],
+                ['monitorFullscreen', 'Yêu cầu toàn màn hình', 'Chặn tiếp tục nếu học sinh thoát khỏi toàn màn hình.'],
+                ['monitorTab', 'Theo dõi chuyển tab', 'Ghi nhận khi học sinh rời tab bài thi.'],
+              ].map(([key, title, description]) => (
+                <label key={key} className="flex items-start gap-3 rounded-[10px] border border-[var(--color-border-default)] p-3">
+                  <input type="checkbox" checked={managementDraft[key]} disabled={managementTarget.mode !== 'exam' || managementTarget.startedAttemptCount > 0}
+                    onChange={(event) => setManagementDraft((current) => ({ ...current, [key]: event.target.checked }))}
+                    className="mt-1 h-4 w-4 accent-blue-600" />
+                  <span><strong className="block text-[14px] text-[var(--color-text-primary)]">{title}</strong><small className="text-[12px] text-[var(--color-text-secondary)]">{description}</small></span>
+                </label>
+              ))}
+            </div>
+            <label className="flex items-center gap-3 rounded-[10px] border border-[var(--color-border-default)] p-3">
+              <input type="checkbox" checked={managementDraft.active} disabled={managementTarget.startedAttemptCount > 0}
+                onChange={(event) => setManagementDraft((current) => ({ ...current, active: event.target.checked }))}
+                className="h-4 w-4 accent-blue-600" />
+              <span><strong className="block text-[14px] text-[var(--color-text-primary)]">Bài đang được giao</strong><small className="text-[12px] text-[var(--color-text-secondary)]">Bỏ chọn để thu hồi và ẩn bài khỏi học sinh chưa bắt đầu. Lịch sử bài nộp và log được giữ lại.</small></span>
+            </label>
+            {managementError && <p role="alert" className="rounded-[10px] bg-red-50 px-3 py-2.5 text-[13px] text-red-700">{managementError}</p>}
+            <div className="flex justify-end gap-2 border-t border-[var(--color-border-default)] pt-4">
+              <WiseFiButton variant="outline" disabled={managementBusy} onClick={() => { setManagementTarget(null); setManagementDraft(null) }}>Hủy</WiseFiButton>
+              <WiseFiButton variant="primary" disabled={managementBusy || managementTarget.startedAttemptCount > 0} onClick={saveManagement}>
+                {managementBusy ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </WiseFiButton>
+            </div>
+          </section>
+        </div>
       )}
     </div>
   )

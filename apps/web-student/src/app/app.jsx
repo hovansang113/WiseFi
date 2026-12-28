@@ -27,6 +27,11 @@ import { PreExamPage } from '../features/pre-exam/pages/pre-exam-page.jsx'
 import { SubmissionStatusPage } from '../features/submission/pages/submission-status-page.jsx'
 import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
 import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
+import { clearPreflightSession } from '../features/proctoring/proctoring-preflight-session.js'
+import {
+  getFaceMonitoringReadiness,
+  subscribeFaceMonitoringReadiness,
+} from '../features/proctoring/face-monitoring-readiness.js'
 import { ClassDetailPage } from '../features/dashboard/pages/class-detail-page.jsx'
 import { StudentDashboardPage } from '../features/dashboard/pages/student-dashboard-page.jsx'
 import { WritingEditorPage } from '../features/writing/pages/writing-editor-page.jsx'
@@ -193,6 +198,19 @@ function StudentAssignmentRoute({
     stateAssignment ||
     dashboard?.recentAssignments?.find((item) => String(item.id) === String(assignmentId)) ||
     null
+  const [startedAttempt, setStartedAttempt] = useState(null)
+  const startedAttemptForAssignment =
+    startedAttempt?.assignmentId === String(assignmentId) ? startedAttempt : null
+  const activeAttemptId = matchedAssignment?.attemptId ?? startedAttemptForAssignment?.attemptId
+  const activeAttemptStatus = startedAttemptForAssignment?.status || matchedAssignment?.status
+  const handleAttemptStarted = useCallback((draft) => {
+    if (draft?.attemptId == null) return
+    setStartedAttempt({
+      assignmentId: String(assignmentId),
+      attemptId: draft.attemptId,
+      status: draft.attemptStatus,
+    })
+  }, [assignmentId])
 
   const targetScreen = location.pathname.endsWith('/pre-exam')
     ? 'pre-exam'
@@ -204,23 +222,83 @@ function StudentAssignmentRoute({
           ? 'submitted'
           : 'detail'
 
+  useEffect(() => {
+    if (targetScreen !== 'editor') clearPreflightSession(assignmentId)
+  }, [assignmentId, targetScreen])
+
   const isActiveExamEditor =
     matchedAssignment?.mode === 'exam' &&
-    matchedAssignment?.status === 'in_progress' &&
-    matchedAssignment?.attemptId != null &&
+    activeAttemptStatus === 'in_progress' &&
+    activeAttemptId != null &&
     targetScreen === 'editor'
 
   const tabMonitoring = useExamTabMonitoring({
     assignmentId: matchedAssignment?.id,
-    attemptId: matchedAssignment?.attemptId,
+    attemptId: activeAttemptId,
     enabled: isActiveExamEditor,
     recordEvents: matchedAssignment?.monitorTab === true,
+    requireFullscreen: matchedAssignment?.mode === 'exam'
+      && matchedAssignment?.monitorFullscreen === true
+      && activeAttemptStatus === 'in_progress',
   })
   const cameraMonitoring = useExamCameraMonitoring({
     assignmentId: matchedAssignment?.id,
-    attemptId: matchedAssignment?.attemptId,
-    enabled: isActiveExamEditor && matchedAssignment?.recordingRequired === true,
+    attemptId: activeAttemptId,
+    enabled: Boolean(isActiveExamEditor && matchedAssignment?.monitorCamera === true),
   })
+  const cameraRequired = Boolean(isActiveExamEditor && matchedAssignment?.monitorCamera === true)
+  const [faceReadiness, setFaceReadiness] = useState({
+    ready: false,
+    detectorReady: false,
+    facePresent: false,
+    status: 'idle',
+    message: '',
+  })
+  useEffect(() => {
+    if (!cameraRequired) {
+      setFaceReadiness({
+        ready: false,
+        detectorReady: false,
+        facePresent: false,
+        status: 'idle',
+        message: '',
+      })
+      return undefined
+    }
+    setFaceReadiness(getFaceMonitoringReadiness(matchedAssignment?.id, activeAttemptId))
+    return subscribeFaceMonitoringReadiness((nextAssignmentId, nextAttemptId, readiness) => {
+      if (
+        String(nextAssignmentId) === String(matchedAssignment?.id) &&
+        String(nextAttemptId) === String(activeAttemptId)
+      ) {
+        setFaceReadiness(readiness)
+      }
+    })
+  }, [activeAttemptId, cameraRequired, matchedAssignment?.id])
+  const monitoring = {
+    ...tabMonitoring,
+    enabled: Boolean(isActiveExamEditor && (matchedAssignment?.monitorTab || matchedAssignment?.monitorFullscreen || cameraRequired)),
+    camera: { ...cameraMonitoring, required: cameraRequired },
+    requiresResume: tabMonitoring.requiresResume || (cameraRequired && (cameraMonitoring.status !== 'active' || !faceReadiness.ready)),
+    resumeError: cameraRequired && cameraMonitoring.status !== 'active' && cameraMonitoring.message
+      ? cameraMonitoring.message
+      : cameraRequired && !faceReadiness.ready
+        ? faceReadiness.message || 'Đang khởi tạo nhận diện khuôn mặt; bài thi sẽ mở lại khi bộ nhận diện sẵn sàng.'
+      : tabMonitoring.resumeError,
+    faceReadiness,
+    resumeActionRequired: tabMonitoring.requiresResume || (cameraRequired && (
+      cameraMonitoring.status !== 'active' || faceReadiness.status === 'error' || faceReadiness.status === 'idle'
+    )),
+    resume: async () => {
+      const [cameraReady] = await Promise.all([
+        cameraRequired && (cameraMonitoring.status !== 'active' || !faceReadiness.detectorReady)
+          ? cameraMonitoring.requestCamera({ force: cameraMonitoring.status === 'active' })
+          : Promise.resolve(true),
+        isActiveExamEditor ? tabMonitoring.resume() : Promise.resolve(true),
+      ])
+      return cameraReady
+    },
+  }
 
   return (
     <StudentShell
@@ -272,7 +350,8 @@ function StudentAssignmentRoute({
           assignmentId={assignmentId}
           assignment={matchedAssignment}
           student={dashboard?.student}
-          tabMonitoring={{ ...tabMonitoring, camera: cameraMonitoring }}
+          tabMonitoring={monitoring}
+          onAttemptStarted={handleAttemptStarted}
           loadingAssignment={loading && !stateAssignment}
           onBackToClass={(classId) => navigate(`/classes/${classId}`)}
           onBackToDashboard={() => navigate('/dashboard')}
