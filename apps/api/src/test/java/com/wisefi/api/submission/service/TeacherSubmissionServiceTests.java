@@ -14,6 +14,8 @@ import com.wisefi.api.submission.repository.TeacherSubmissionRepository.StatusCo
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository.SubmissionRow;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -48,7 +50,7 @@ class TeacherSubmissionServiceTests {
 						502L, "Practice Present Simple", "practice", null,
 						Instant.parse("2026-12-19T08:00:00Z"),
 						12, 0, 0, 0, 8, 4, 0, 0)));
-		when(repository.findSubmissions(501L, "all", 5)).thenReturn(List.of(
+		when(repository.findSubmissions(501L, "all", PageRequest.of(0, 5))).thenReturn(List.of(
 				new SubmissionRow(
 						9001L, 7L, "Hồ Văn Tiết", "submitted",
 						Instant.parse("2026-12-20T09:09:00Z"),
@@ -145,7 +147,7 @@ class TeacherSubmissionServiceTests {
 						501L, "Unit 4 Exam", "exam", 1800, Instant.parse("2026-12-20T08:00:00Z"))));
 		when(repository.countSubmissionsByStatus(501L))
 				.thenReturn(new StatusCountsRow(4, 0, 0, 3, 1));
-		when(repository.findSubmissions(501L, "all", null)).thenReturn(List.of());
+		when(repository.findSubmissions(501L, "all", Pageable.unpaged())).thenReturn(List.of());
 
 		var response = service.getAssignmentSubmissions(10L, 101L, 501L, "all").orElseThrow();
 		assertTrue(response.canReleaseResults());

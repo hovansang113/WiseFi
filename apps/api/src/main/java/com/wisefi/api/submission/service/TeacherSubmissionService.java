@@ -27,6 +27,8 @@ import com.wisefi.api.submission.repository.TeacherSubmissionRepository.Assignme
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository.ProctorEventRow;
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository.StatusCountsRow;
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository.SubmissionRow;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,9 +63,9 @@ public class TeacherSubmissionService {
 			for (AssignmentOverviewRow row : rawAssignments) {
 				if ("exam".equals(row.mode()) && row.inProgressCount() > 0) {
 					openExamCount++;
-					activeExamSubmittedCount += row.submittedCount();
+					activeExamSubmittedCount += Math.toIntExact(row.submittedCount());
 				}
-				publishedSubmissionCount += row.sentCount();
+				publishedSubmissionCount += Math.toIntExact(row.sentCount());
 			}
 
 			List<AssignmentItem> assignments = rawAssignments.stream()
@@ -73,15 +75,19 @@ public class TeacherSubmissionService {
 							row.title(),
 							row.mode(),
 							resolveOverviewStatus(row),
-							row.submittedCount(),
-							classroom.studentCount(),
-							row.aiProcessingCount(),
-							row.pendingReviewCount(),
-							row.approvedCount(),
-							row.sentCount(),
-							row.proctorWarningCount(),
-							row.tabLeaveCount(),
-							canRelease(row.submittedCount(), row.aiProcessingCount(), row.pendingReviewCount(), row.approvedCount())))
+							Math.toIntExact(row.submittedCount()),
+							Math.toIntExact(classroom.studentCount()),
+							Math.toIntExact(row.aiProcessingCount()),
+							Math.toIntExact(row.pendingReviewCount()),
+							Math.toIntExact(row.approvedCount()),
+							Math.toIntExact(row.sentCount()),
+							Math.toIntExact(row.proctorWarningCount()),
+							Math.toIntExact(row.tabLeaveCount()),
+							canRelease(
+									Math.toIntExact(row.submittedCount()),
+									Math.toIntExact(row.aiProcessingCount()),
+									Math.toIntExact(row.pendingReviewCount()),
+									Math.toIntExact(row.approvedCount()))))
 					.toList();
 
 			Preview preview = assignments.isEmpty() ? null : buildPreview(assignments.getFirst());
@@ -91,7 +97,7 @@ public class TeacherSubmissionService {
 							classroom.id(),
 							TeacherDashboardService.extractCode(classroom.rawName(), classroom.id()),
 							TeacherDashboardService.extractDisplayName(classroom.rawName()),
-							classroom.studentCount()),
+							Math.toIntExact(classroom.studentCount())),
 					new Kpis(openExamCount, activeExamSubmittedCount, publishedSubmissionCount),
 					assignments,
 					preview);
@@ -114,40 +120,45 @@ public class TeacherSubmissionService {
 		var classroom = classroomOpt.get();
 		var assignment = assignmentOpt.get();
 		StatusCountsRow counts = repository.countSubmissionsByStatus(assignmentId);
-		List<SubmissionRow> rows = repository.findSubmissions(assignmentId, statusFilter, null);
+		List<SubmissionRow> rows = repository.findSubmissions(assignmentId, statusFilter, Pageable.unpaged());
 		Map<Long, List<ProctorEventRow>> eventsByAttempt = loadEventsByAttempt(rows);
 
 		List<SubmissionItem> submissions = rows.stream()
 				.map(row -> toSubmissionItem(row, eventsByAttempt.getOrDefault(row.attemptId(), List.of())))
 				.toList();
 
-		boolean canReleaseResults = canRelease(
-				counts.all(), counts.aiProcessing(), counts.pendingReview(), counts.approved());
-		boolean allSent = counts.all() > 0 && counts.sent() == counts.all();
+		int totalCount = Math.toIntExact(counts.all());
+		int aiProcessingCount = Math.toIntExact(counts.aiProcessing());
+		int pendingReviewCount = Math.toIntExact(counts.pendingReview());
+		int approvedCount = Math.toIntExact(counts.approved());
+		int sentCount = Math.toIntExact(counts.sent());
+
+		boolean canReleaseResults = canRelease(totalCount, aiProcessingCount, pendingReviewCount, approvedCount);
+		boolean allSent = totalCount > 0 && sentCount == totalCount;
 
 		return Optional.of(new AssignmentSubmissionsResponse(
 				new AssignmentSubmissionsResponse.ClassroomInfo(
 						classroom.id(),
 						TeacherDashboardService.extractCode(classroom.rawName(), classroom.id()),
 						TeacherDashboardService.extractDisplayName(classroom.rawName()),
-						classroom.studentCount()),
+						Math.toIntExact(classroom.studentCount())),
 				new AssignmentInfo(
 						assignment.id(),
 						assignment.title(),
 						assignment.mode(),
 						assignment.durationSeconds(),
 						assignment.assignedAt(),
-						counts.all(),
-						classroom.studentCount()),
-				new StatusCounts(
-						counts.all(), counts.aiProcessing(), counts.pendingReview(), counts.approved(), counts.sent()),
+						totalCount,
+						Math.toIntExact(classroom.studentCount())),
+				new StatusCounts(totalCount, aiProcessingCount, pendingReviewCount, approvedCount, sentCount),
 				canReleaseResults,
 				allSent,
 				submissions));
 	}
 
 	private Preview buildPreview(AssignmentItem topAssignment) {
-		List<SubmissionRow> rows = repository.findSubmissions(topAssignment.id(), STATUS_ALL, PREVIEW_LIMIT);
+		List<SubmissionRow> rows = repository.findSubmissions(
+				topAssignment.id(), STATUS_ALL, PageRequest.of(0, PREVIEW_LIMIT));
 		Map<Long, List<ProctorEventRow>> eventsByAttempt = loadEventsByAttempt(rows);
 		List<PreviewRow> previewRows = rows.stream()
 				.map(row -> {
@@ -168,6 +179,9 @@ public class TeacherSubmissionService {
 
 	private Map<Long, List<ProctorEventRow>> loadEventsByAttempt(List<SubmissionRow> rows) {
 		List<Long> attemptIds = rows.stream().map(SubmissionRow::attemptId).toList();
+		if (attemptIds.isEmpty()) {
+			return Map.of();
+		}
 		return repository.findProctorEventsByAttemptIds(attemptIds).stream()
 				.collect(Collectors.groupingBy(ProctorEventRow::attemptId));
 	}

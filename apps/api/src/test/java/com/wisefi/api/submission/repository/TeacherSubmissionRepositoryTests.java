@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
@@ -99,17 +100,17 @@ class TeacherSubmissionRepositoryTests {
 		assertThat(counts.approved()).isEqualTo(1);
 		assertThat(counts.sent()).isEqualTo(1);
 
-		assertThat(repository.findSubmissions(assignmentId, "all", null)).hasSize(4);
-		assertThat(repository.findSubmissions(assignmentId, "ai_processing", null))
+		assertThat(repository.findSubmissions(assignmentId, "all", Pageable.unpaged())).hasSize(4);
+		assertThat(repository.findSubmissions(assignmentId, "ai_processing", Pageable.unpaged()))
 				.extracting(TeacherSubmissionRepository.SubmissionRow::studentName)
 				.containsExactly("Hồ Văn Tiết");
-		assertThat(repository.findSubmissions(assignmentId, "pending_review", null))
+		assertThat(repository.findSubmissions(assignmentId, "pending_review", Pageable.unpaged()))
 				.extracting(TeacherSubmissionRepository.SubmissionRow::studentName)
 				.containsExactly("Nguyễn Minh Anh");
-		assertThat(repository.findSubmissions(assignmentId, "approved", null))
+		assertThat(repository.findSubmissions(assignmentId, "approved", Pageable.unpaged()))
 				.extracting(TeacherSubmissionRepository.SubmissionRow::studentName)
 				.containsExactly("Trần Quốc Bảo");
-		assertThat(repository.findSubmissions(assignmentId, "sent", null))
+		assertThat(repository.findSubmissions(assignmentId, "sent", Pageable.unpaged()))
 				.extracting(TeacherSubmissionRepository.SubmissionRow::studentName)
 				.containsExactly("Lê Thị Thu Hà");
 

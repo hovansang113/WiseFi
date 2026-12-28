@@ -1,5 +1,7 @@
 package com.wisefi.api.proctor.entity;
 
+import java.time.Instant;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -20,6 +22,12 @@ public class ProctorEventEntity {
 	@Column(name = "event_type", nullable = false, length = 32)
 	private String eventType;
 
+	@Column(name = "observed_at")
+	private Instant observedAt;
+
+	@Column(name = "received_at", nullable = false, insertable = false, updatable = false)
+	private Instant receivedAt;
+
 	protected ProctorEventEntity() {
 	}
 
@@ -33,5 +41,13 @@ public class ProctorEventEntity {
 
 	public String getEventType() {
 		return eventType;
+	}
+
+	public Instant getObservedAt() {
+		return observedAt;
+	}
+
+	public Instant getReceivedAt() {
+		return receivedAt;
 	}
 }
