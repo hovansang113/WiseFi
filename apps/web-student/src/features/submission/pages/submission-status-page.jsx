@@ -3,6 +3,7 @@ import { AssessmentFeedback } from '@wisefi/ui/components/assessment-feedback'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { writingDraftApi } from '../../writing/api/writing-draft-api.js'
 import { submissionApi } from '../api/submission-api.js'
+import { AiAssistantPopover } from '../components/ai-assistant-popover.jsx'
 import { SubmittedAnswers } from '../components/submitted-answers.jsx'
 import {
   SUBMISSION_HEADLINES,
@@ -43,6 +44,8 @@ export function SubmissionStatusPage({
   const [refreshing, setRefreshing] = useState(false)
   const [fetchError, setFetchError] = useState(null)
   const [showInlineDetails, setShowInlineDetails] = useState(viewMode === 'results')
+  const [aiTarget, setAiTarget] = useState(null)
+  const [aiAnchorRect, setAiAnchorRect] = useState(null)
 
   useEffect(() => {
     if (viewMode === 'results') {
@@ -454,6 +457,23 @@ export function SubmissionStatusPage({
         draft={submittedDraft}
         itemResults={automaticResult?.details.items}
         correctAnswers={vm.correctAnswers}
+        canAskAi={isResultsAvailable || Boolean(automaticResult)}
+        activeQuestionId={aiTarget?.questionId ?? null}
+        onAskAi={(target, anchorRect) => {
+          setAiTarget(target)
+          setAiAnchorRect(anchorRect)
+        }}
+      />
+
+      <AiAssistantPopover
+        assignmentId={assignmentId}
+        target={aiTarget}
+        anchorRect={aiAnchorRect}
+        onClose={() => {
+          setAiTarget(null)
+          setAiAnchorRect(null)
+        }}
+        onUnauthorized={onUnauthorized}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-4">

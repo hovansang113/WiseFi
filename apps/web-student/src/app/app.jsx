@@ -26,6 +26,7 @@ import {
 } from '../features/dashboard/lib/join-code.js'
 import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-handoff-page.jsx'
 import { PreExamPage } from '../features/pre-exam/pages/pre-exam-page.jsx'
+import { AiConversationsPage } from '../features/submission/pages/ai-conversations-page.jsx'
 import { SubmissionStatusPage } from '../features/submission/pages/submission-status-page.jsx'
 import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
 import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
@@ -71,6 +72,8 @@ function StudentDashboardRoute({
         </>
       }
       onNavigateDashboard={() => navigate('/dashboard')}
+      onNavigateResults={() => navigate('/results')}
+      onNavigateWeakTopics={() => navigate('/ai-history')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -167,6 +170,8 @@ function StudentClassDetailRoute({
         </>
       }
       onNavigateDashboard={() => navigate('/dashboard')}
+      onNavigateResults={() => navigate('/results')}
+      onNavigateWeakTopics={() => navigate('/ai-history')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -306,7 +311,7 @@ function StudentAssignmentRoute({
     <StudentShell
       showNavigation={targetScreen !== 'editor' || assignmentMode === 'practice'}
       student={dashboard?.student}
-      activeNav="classes"
+      activeNav={targetScreen === 'results' || targetScreen === 'submitted' ? 'results' : 'classes'}
       breadcrumb={
         <>
           <button
@@ -323,6 +328,8 @@ function StudentAssignmentRoute({
         </>
       }
       onNavigateDashboard={() => navigate('/dashboard')}
+      onNavigateResults={() => navigate('/results')}
+      onNavigateWeakTopics={() => navigate('/ai-history')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -404,6 +411,119 @@ function StudentJoinLinkRoute({ onInviteCode }) {
   return <Navigate to="/dashboard" replace />
 }
 
+function StudentResultsRoute({ dashboard, loggingOut, onLogout }) {
+  const navigate = useNavigate()
+  const submittedItems = (dashboard?.recentAssignments || []).filter((item) =>
+    ['submitted', 'timed_out', 'results_available', 'auto_submitted', 'graded', 'published'].includes(
+      String(item.status || '').toLowerCase(),
+    ),
+  )
+
+  return (
+    <StudentShell
+      student={dashboard?.student}
+      activeNav="results"
+      breadcrumb={
+        <>
+          <span className="font-normal text-[var(--color-text-muted)]">Học tập</span>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="font-semibold text-[var(--color-text-primary)]">Điểm số & Nhận xét</span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onNavigateResults={() => navigate('/results')}
+      onNavigateWeakTopics={() => navigate('/ai-history')}
+      onOpenProfile={() => navigate('/profile')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <section className="space-y-4 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-[20px] font-bold text-[var(--color-text-primary)]">
+              Điểm số & Nhận xét
+            </h1>
+            <p className="mt-0.5 text-[13px] text-[var(--color-text-secondary)]">
+              Chọn bài làm đã nộp để xem kết quả và hỏi trợ lý AI theo từng câu.
+            </p>
+          </div>
+          <WiseFiButton variant="outline" onClick={() => navigate('/dashboard')}>
+            ← Lớp học của tôi
+          </WiseFiButton>
+        </div>
+
+        {submittedItems.length === 0 ? (
+          <div className="rounded-[14px] border border-dashed border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-6 py-12 text-center">
+            <p className="text-[14px] font-medium text-[var(--color-text-primary)]">
+              Chưa có bài làm nào đã nộp.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {submittedItems.map((item) => (
+              <article
+                key={item.id}
+                className="flex flex-col justify-between gap-3 rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-4"
+              >
+                <div className="space-y-1">
+                  <p className="text-[12px] font-semibold text-[var(--color-text-teacher)]">
+                    {item.classroomCode || item.classroomName}
+                  </p>
+                  <h2 className="text-[15px] font-bold text-[var(--color-text-primary)]">
+                    {item.title}
+                  </h2>
+                </div>
+                <div className="flex justify-end">
+                  <WiseFiButton
+                    variant="primary"
+                    onClick={() =>
+                      navigate(`/assignments/${item.id}/results`, {
+                        state: { assignment: item },
+                      })
+                    }
+                  >
+                    Xem kết quả →
+                  </WiseFiButton>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </StudentShell>
+  )
+}
+
+function StudentAiHistoryRoute({ dashboard, loggingOut, onLogout, onUnauthorized }) {
+  const navigate = useNavigate()
+
+  return (
+    <StudentShell
+      student={dashboard?.student}
+      activeNav="weak"
+      breadcrumb={
+        <>
+          <span className="font-normal text-[var(--color-text-muted)]">Học tập</span>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="font-semibold text-[var(--color-text-primary)]">Chủ điểm yếu & AI</span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onNavigateResults={() => navigate('/results')}
+      onNavigateWeakTopics={() => navigate('/ai-history')}
+      onOpenProfile={() => navigate('/profile')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <AiConversationsPage
+        onOpenAssignmentResults={(assignmentId) => navigate(`/assignments/${assignmentId}/results`)}
+        onBackToDashboard={() => navigate('/dashboard')}
+        onUnauthorized={onUnauthorized}
+      />
+    </StudentShell>
+  )
+}
+
 function StudentProfileRoute({
   dashboard,
   loggingOut,
@@ -432,6 +552,8 @@ function StudentProfileRoute({
         </>
       }
       onNavigateDashboard={() => navigate('/dashboard')}
+      onNavigateResults={() => navigate('/results')}
+      onNavigateWeakTopics={() => navigate('/ai-history')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -642,6 +764,27 @@ function StudentWorkspace() {
               onLogout={handleLogout}
               onUnauthorized={handleUnauthorized}
               onRefreshDashboard={() => void loadDashboard({ silent: true })}
+            />
+          }
+        />
+        <Route
+          path="/results"
+          element={
+            <StudentResultsRoute
+              dashboard={dashboard}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+            />
+          }
+        />
+        <Route
+          path="/ai-history"
+          element={
+            <StudentAiHistoryRoute
+              dashboard={dashboard}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+              onUnauthorized={handleUnauthorized}
             />
           }
         />
