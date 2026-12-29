@@ -1,4 +1,4 @@
-CREATE TABLE submission_review_workspaces (
+CREATE TABLE IF NOT EXISTS submission_review_workspaces (
     attempt_id BIGINT PRIMARY KEY,
     revision BIGINT NOT NULL,
     pending_count INT NOT NULL DEFAULT 0,
@@ -7,7 +7,7 @@ CREATE TABLE submission_review_workspaces (
     FOREIGN KEY (attempt_id) REFERENCES attempts(id)
 );
 
-CREATE TABLE submission_review_audit (
+CREATE TABLE IF NOT EXISTS submission_review_audit (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     attempt_id BIGINT NOT NULL,
     teacher_id BIGINT NOT NULL,
@@ -17,6 +17,6 @@ CREATE TABLE submission_review_audit (
     after_value LONGTEXT NULL,
     changed_at TIMESTAMP(6) NOT NULL,
     FOREIGN KEY (attempt_id) REFERENCES attempts(id),
-    FOREIGN KEY (teacher_id) REFERENCES users(id)
+    FOREIGN KEY (teacher_id) REFERENCES users(id),
+    KEY submission_review_audit_attempt_idx (attempt_id, revision)
 );
-CREATE INDEX submission_review_audit_attempt_idx ON submission_review_audit(attempt_id, revision);

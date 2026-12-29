@@ -75,3 +75,17 @@ Added [design-review.md](design-review.md) after reviewing the supplied TC-09b P
 - Final backend rerun using cached Gradle 9.9.4 failed during settings plugin resolution: org.gradle.toolchains.foojay-resolver-convention:1.0.0 could not be resolved from the Gradle Plugin Repository in this network-restricted environment. Backend compilation/tests for the latest tree remain unverified.
 - git diff --check completed without whitespace errors (Git reported only a line-ending normalization warning).
 - AC1's <=2 second performance target has not been measured under an agreed dataset and environment. 1024px visual behavior has not been manually inspected in a browser.
+
+## 10. Migration numbering correction
+
+After `origin/main` added migrations V21–V23, the Scrum-28 migrations were renumbered consecutively to V24–V26 to prevent Flyway duplicate-version startup failure. The current migration directory has one migration for each version through V26. Database migration execution has not been verified in this environment.
+
+## 11. Recovery for databases that ran the first Scrum-28 migrations
+
+Added [flyway-recovery.md](flyway-recovery.md) for databases with the original Scrum-28 V21–V23 checksums. It instructs operators to back up, verify exact history checksums, remove only those three successful history rows, then allow the current upstream V21–V23 and feature V24–V26 to run. V24 now uses idempotent table creation so workspace tables from the first feature build are preserved. No database history or schema was changed by this code edit.
+## 12. Student Dashboard Assignment Visibility
+
+- Requirement: show students only teacher-approved exam versions that are currently assigned to their class.
+- Updated both student dashboard and class detail queries to require `AssignmentEntity.active = true` and `ExamVersionEntity.approvedAt IS NOT NULL`.
+- Added `StudentDashboardRepositoryTests` covering approved/active visibility, unapproved versions, and inactive assignments with an existing started attempt.
+- Verification: `git diff --check` passed. Targeted Gradle test could not start because the wrapper distribution download was blocked by the environment (`Permission denied: getsockopt` for `services.gradle.org`).
