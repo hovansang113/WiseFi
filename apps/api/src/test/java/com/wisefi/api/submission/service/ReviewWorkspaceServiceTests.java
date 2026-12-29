@@ -39,7 +39,8 @@ class ReviewWorkspaceServiceTests {
         when(results.findById(4L)).thenReturn(Optional.of(result));when(results.findByIdWithLock(4L)).thenReturn(Optional.of(result));
         workspace=new ReviewWorkspace(1,"pending_review","Student",Instant.now(),"Exam","exam",0,
             List.of(new Answer("q1","Prompt","Hello.",List.of(new Sentence("q1:1",1,"Hello.")))),
-            List.of(new Component("criterion","Content",BigDecimal.TEN,null,null,true)),List.of(),List.of(),null,List.of());
+            List.of(new Component("criterion","Content",BigDecimal.TEN,null,null,true)),
+            List.of(),List.of(),null,null,List.of());
         when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<ReviewWorkspace>>any(),eq(4L)))
             .thenAnswer(invocation->List.of(workspace));
         service=new ReviewWorkspaceService(submissions,attempts,results,mock(AssignmentRepository.class),mock(ExamVersionRepository.class),mock(UserRepository.class),mock(AutomaticResultView.class),jdbc,JsonMapper.builder().findAndAddModules().build());
