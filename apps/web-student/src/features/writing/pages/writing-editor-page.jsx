@@ -88,7 +88,7 @@ export function WritingEditorPage({
   onBackToClass,
   onBackToDashboard,
   onUnauthorized,
-  onAttemptStarted,
+  onDraftLoaded,
   onSubmitted,
 }) {
   const {
@@ -120,7 +120,7 @@ export function WritingEditorPage({
     assignmentId,
     studentId: student?.id,
     onUnauthorized,
-    onAttemptStarted,
+    onDraftLoaded,
     onSubmitted,
   })
 
@@ -284,7 +284,7 @@ export function WritingEditorPage({
     <div className="flex flex-col gap-5">
       <section
         data-testid="exam-sticky-header"
-        className="sticky top-[57px] z-10 flex flex-col justify-between gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-5 py-4 shadow-xs sm:flex-row sm:items-center"
+        className="sticky top-[var(--student-header-offset,0px)] z-10 flex flex-col justify-between gap-3 rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-5 py-4 shadow-xs sm:flex-row sm:items-center"
       >
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

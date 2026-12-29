@@ -198,17 +198,17 @@ function StudentAssignmentRoute({
     stateAssignment ||
     dashboard?.recentAssignments?.find((item) => String(item.id) === String(assignmentId)) ||
     null
-  const [startedAttempt, setStartedAttempt] = useState(null)
-  const startedAttemptForAssignment =
-    startedAttempt?.assignmentId === String(assignmentId) ? startedAttempt : null
-  const activeAttemptId = matchedAssignment?.attemptId ?? startedAttemptForAssignment?.attemptId
-  const activeAttemptStatus = startedAttemptForAssignment?.status || matchedAssignment?.status
-  const handleAttemptStarted = useCallback((draft) => {
-    if (draft?.attemptId == null) return
-    setStartedAttempt({
+  const [loadedDraft, setLoadedDraft] = useState(null)
+  const currentDraft = loadedDraft?.assignmentId === String(assignmentId) ? loadedDraft : null
+  const activeAttemptId = matchedAssignment?.attemptId ?? currentDraft?.attemptId
+  const activeAttemptStatus = currentDraft?.status || matchedAssignment?.status
+  const assignmentMode = currentDraft?.mode ?? matchedAssignment?.mode
+  const handleDraftLoaded = useCallback((draft) => {
+    setLoadedDraft({
       assignmentId: String(assignmentId),
-      attemptId: draft.attemptId,
-      status: draft.attemptStatus,
+      attemptId: draft?.attemptId,
+      status: draft?.attemptStatus,
+      mode: draft?.assignment?.mode,
     })
   }, [assignmentId])
 
@@ -302,6 +302,7 @@ function StudentAssignmentRoute({
 
   return (
     <StudentShell
+      showNavigation={targetScreen !== 'editor' || assignmentMode === 'practice'}
       student={dashboard?.student}
       activeNav="classes"
       breadcrumb={
@@ -351,7 +352,7 @@ function StudentAssignmentRoute({
           assignment={matchedAssignment}
           student={dashboard?.student}
           tabMonitoring={monitoring}
-          onAttemptStarted={handleAttemptStarted}
+          onDraftLoaded={handleDraftLoaded}
           loadingAssignment={loading && !stateAssignment}
           onBackToClass={(classId) => navigate(`/classes/${classId}`)}
           onBackToDashboard={() => navigate('/dashboard')}
