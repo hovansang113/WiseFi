@@ -565,6 +565,37 @@ class ExamSubmissionIntegrationTests {
 		return seedAssignment(tag, "exam", durationSeconds);
 	}
 
+	@Test
+	void workspacePersistsSentenceCommentAuditsAndEnforcesReviewBeforeRelease() throws Exception {
+		var setup=seedExamAssignment("workspace",1800);
+		when(feedback.isEnabled()).thenReturn(false);
+		String student="Bearer "+setup.studentToken(),teacher="Bearer "+setup.teacherToken();
+		String assignment="/api/student/assignments/"+setup.assignmentId();
+		mvc.perform(post(assignment+"/attempt/start").header(HttpHeaders.AUTHORIZATION,student)).andExpect(status().isOk());
+		mvc.perform(post(assignment+"/attempt/submit").header(HttpHeaders.AUTHORIZATION,student).contentType(MediaType.APPLICATION_JSON)
+				.content("""
+				{"answers":{"q1":"A","q2":"I enjoy reading books every day."},"timedOut":false}
+				""")).andExpect(status().isOk());
+		long attempt=attempts.findByAssignmentIdAndStudentId(setup.assignmentId(),setup.studentId()).orElseThrow().getId();
+		String review="/api/teacher/classes/"+setup.classroomId()+"/assignments/"+setup.assignmentId()+"/submissions/"+attempt;
+		mvc.perform(get(review+"/workspace").header(HttpHeaders.AUTHORIZATION,teacher)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.answers[1].sentences[0].id").value("q2:1"))
+				.andExpect(jsonPath("$.components[1].aiScore").doesNotExist());
+		String body="""
+				{"version":0,"scores":{"q2:criterion:0":5},"comments":[{"id":"comment1","sentenceId":"q2:1","text":"Good example."}],"suggestions":[],"markReviewed":true}
+				""";
+		mvc.perform(put(review+"/workspace").header(HttpHeaders.AUTHORIZATION,teacher).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.reviewStatus").value("approved")).andExpect(jsonPath("$.totalScore").value(8.333));
+		mvc.perform(get(assignment+"/review-comments").header(HttpHeaders.AUTHORIZATION,student)).andExpect(status().isNotFound());
+		mvc.perform(put(review+"/workspace").header(HttpHeaders.AUTHORIZATION,teacher).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+		mvc.perform(put(review+"/approval").header(HttpHeaders.AUTHORIZATION,teacher).contentType(MediaType.APPLICATION_JSON).content("{\"score\":10}")).andExpect(status().isConflict());
+		mvc.perform(post(review+"/release").header(HttpHeaders.AUTHORIZATION,teacher)).andExpect(status().isOk());
+		mvc.perform(get(assignment+"/review-comments").header(HttpHeaders.AUTHORIZATION,student)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.comments[0].text").value("Good example."));
+		Number audits=transactions.execute(tx->(Number)entityManager.createNativeQuery("select count(*) from submission_review_audit where attempt_id=:id").setParameter("id",attempt).getSingleResult());
+		assertEquals(3,audits.intValue());
+	}
+
 	private SeededSetup seedAssignment(String tag, String mode, Integer durationSeconds) throws Exception {
 		var teacher = registration.register(new RegisterRequest("GV " + tag, "teacher." + tag + "@wisefi.vn", PASSWORD));
 		var student = registration.register(new RegisterRequest("HS " + tag, "student." + tag + "@wisefi.vn", PASSWORD));

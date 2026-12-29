@@ -110,8 +110,7 @@ public class AutomaticGradingService {
 
 		if (items.isEmpty()) {
 			examPossible = BigDecimal.ONE;
-			var draft = drafts.findByStudentIdAndAssignmentId(attempt.getStudentId(), attempt.getAssignmentId());
-			String status = draft.filter(value -> !value.getContent().isBlank()).isPresent() ? REVIEW : BLANK;
+			String status = !answers.path("__writing").asString("").isBlank() ? REVIEW : BLANK;
 			items.put("writing", new ItemResult(status, "Viết"));
 			totals.add(status);
 			topics.computeIfAbsent("Viết", ignored -> new Tally()).add(status);
@@ -136,7 +135,7 @@ public class AutomaticGradingService {
 		}
 	}
 
-	static BigDecimal questionPoints(JsonNode question) {
+	public static BigDecimal questionPoints(JsonNode question) {
 		return question.path("points").isNumber() ? question.path("points").decimalValue() : BigDecimal.ONE;
 	}
 

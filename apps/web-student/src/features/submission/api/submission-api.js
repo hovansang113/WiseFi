@@ -84,6 +84,18 @@ async function fetchSubmissionFromMock(assignmentId) {
 }
 
 export const submissionApi = {
+  async getReviewComments(assignmentId, signal) {
+    const token = getAuthToken()
+    const response = await apiFetch(`/api/student/assignments/${assignmentId}/review-comments`, {
+      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, signal,
+    })
+    if (!response.ok) {
+      const error = new Error('Không tải được nhận xét giáo viên.')
+      error.status = response.status
+      throw error
+    }
+    return response.json()
+  },
   getSubmissionStatus(assignmentId) {
     if (USE_MOCK_ADAPTER) {
       return fetchSubmissionFromMock(assignmentId)

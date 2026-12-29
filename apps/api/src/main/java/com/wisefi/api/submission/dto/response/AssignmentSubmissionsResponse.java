@@ -36,8 +36,10 @@ public record AssignmentSubmissionsResponse(
 			int aiProcessing,
 			int pendingReview,
 			int approved,
-			int sent
+			int sent,
+			int flaggedForReview
 	) {
+		public StatusCounts(int all, int aiProcessing, int pendingReview, int approved, int sent) { this(all,aiProcessing,pendingReview,approved,sent,0); }
 	}
 
 	public record SubmissionItem(
@@ -61,7 +63,14 @@ public record AssignmentSubmissionsResponse(
 			int tabLeaveCount,
 			int totalTabAwaySeconds,
 			int shareInterruptedCount,
-			int lateMinutes
+			int lateMinutes,
+			int count
 	) {
+		public ProctorAlert(String level,String label,int tabLeaveCount,int totalTabAwaySeconds,int shareInterruptedCount,int lateMinutes) {
+			this(level,label,tabLeaveCount,totalTabAwaySeconds,shareInterruptedCount,lateMinutes,tabLeaveCount+shareInterruptedCount);
+		}
+		public ProctorAlert withCount(int value) {
+			return new ProctorAlert(value>0 && "normal".equals(level)?"warning":level,value>0 && "normal".equals(level)?value+" cảnh báo giám sát":label,tabLeaveCount,totalTabAwaySeconds,shareInterruptedCount,lateMinutes,value);
+		}
 	}
 }
