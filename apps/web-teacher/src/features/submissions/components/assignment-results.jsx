@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AssessmentFeedback } from '@wisefi/ui/components/assessment-feedback'
 import { WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { teacherSubmissionApi } from '../api/teacher-submission-api.js'
+import { ExportScoresModal } from '../../progress/components/export-scores-modal.jsx'
 
 const formatScore = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
@@ -9,6 +10,7 @@ export function AssignmentResults({ classId, assignment, assignments, onSelectAs
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
+  const [exportOpen, setExportOpen] = useState(false)
   const assignmentId = assignment?.id
   const waiting = rows?.some((row) => row.gradingStatus === 'queued' ||
     ['queued', 'processing'].includes(row.automaticResult?.analysisStatus))
@@ -48,9 +50,14 @@ export function AssignmentResults({ classId, assignment, assignments, onSelectAs
           </select>
         </label>
         {assignmentId && (
-          <WiseFiButton variant="outline" onClick={() => setReload((value) => value + 1)}>
-            Làm mới
-          </WiseFiButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <WiseFiButton variant="outline" onClick={() => setExportOpen(true)}>
+              Xuất bảng điểm
+            </WiseFiButton>
+            <WiseFiButton variant="outline" onClick={() => setReload((value) => value + 1)}>
+              Làm mới
+            </WiseFiButton>
+          </div>
         )}
       </div>
       {error && <p role="alert" className="text-sm text-red-700">Không tải được kết quả. Hãy thử làm mới.</p>}
@@ -81,6 +88,12 @@ export function AssignmentResults({ classId, assignment, assignments, onSelectAs
           </details>
         )
       })}
+      <ExportScoresModal
+        open={exportOpen}
+        classId={classId}
+        assignmentId={assignmentId}
+        onClose={() => setExportOpen(false)}
+      />
     </section>
   )
 }

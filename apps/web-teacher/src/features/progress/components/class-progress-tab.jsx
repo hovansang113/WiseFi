@@ -64,7 +64,7 @@ function ProgressSkeleton() {
   )
 }
 
-export function ClassProgressTab({ classId }) {
+export function ClassProgressTab({ classId, onSelectedAssignmentChange }) {
   const [selectedAssignmentId, setSelectedAssignmentId] = useState(null)
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('default')
@@ -84,6 +84,7 @@ export function ClassProgressTab({ classId }) {
       .then((res) => {
         if (!active) return
         setData(res)
+        onSelectedAssignmentChange?.(res?.selectedAssignment?.id ?? null)
         setLoading(false)
       })
       .catch((err) => {
