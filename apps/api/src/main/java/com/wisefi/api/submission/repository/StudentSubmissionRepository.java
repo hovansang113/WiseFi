@@ -37,8 +37,23 @@ public interface StudentSubmissionRepository extends JpaRepository<ClassroomEnti
 			Instant analyzedAt,
 			Instant releasedAt,
 			String questionsJson,
-			String answerKeyJson
+			String answerKeyJson,
+			String examLayoutJson,
+			String instructions
 	) {
+		public SubmissionRow(
+				long assignmentId, long classroomId, String classroomRawName, String teacherName, String title,
+				String mode, Long attemptId, String attemptStatus, Instant startedAt, Instant deadlineAt,
+				Instant submittedAt, String gradingStatus, BigDecimal score, Integer correctCount,
+				Integer incorrectCount, Integer blankCount, String itemResultsJson, String topicAnalysisJson,
+				String analysisStatus, Instant gradedAt, String reviewStatus, BigDecimal teacherScore,
+				Instant reviewedAt, Instant analyzedAt, Instant releasedAt, String questionsJson,
+				String answerKeyJson) {
+			this(assignmentId, classroomId, classroomRawName, teacherName, title, mode, attemptId, attemptStatus,
+					startedAt, deadlineAt, submittedAt, gradingStatus, score, correctCount, incorrectCount, blankCount,
+					itemResultsJson, topicAnalysisJson, analysisStatus, gradedAt, reviewStatus, teacherScore,
+					reviewedAt, analyzedAt, releasedAt, questionsJson, answerKeyJson, null, null);
+		}
 	}
 
 	@Query("""
@@ -71,7 +86,9 @@ public interface StudentSubmissionRepository extends JpaRepository<ClassroomEnti
 				v.questions,
 				case when att.status in ('submitted', 'timed_out') and res.gradingStatus = 'ready'
 					and (a.mode <> 'exam' or res.reviewStatus = 'sent')
-					then v.answerKey else null end
+					then v.answerKey else null end,
+				v.examLayout,
+				v.instructions
 			)
 			from AssignmentEntity a
 			join ClassroomEntity c on c.id = a.classroomId

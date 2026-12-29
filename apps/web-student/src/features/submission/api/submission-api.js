@@ -90,4 +90,56 @@ export const submissionApi = {
     }
     return fetchSubmissionFromServer(assignmentId)
   },
+  async getAiConversation(assignmentId, questionId) {
+    const token = getAuthToken()
+    const response = await apiFetch(
+      `/api/student/assignments/${assignmentId}/ai-assistant/${encodeURIComponent(questionId)}`,
+      {
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+    )
+    if (response.status === 404) return null
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`)
+      error.status = response.status
+      throw error
+    }
+    return await response.json()
+  },
+  async askAiAssistant(assignmentId, { questionId, message = '' }) {
+    const token = getAuthToken()
+    const response = await apiFetch(`/api/student/assignments/${assignmentId}/ai-assistant`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ questionId, message: message || null }),
+    })
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`)
+      error.status = response.status
+      throw error
+    }
+    return await response.json()
+  },
+  async listAiConversations() {
+    const token = getAuthToken()
+    const response = await apiFetch('/api/student/ai-conversations', {
+      headers: {
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`)
+      error.status = response.status
+      throw error
+    }
+    return await response.json()
+  },
 }

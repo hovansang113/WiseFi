@@ -24,6 +24,8 @@ export function StudentShell({
   activeNav = 'classes',
   breadcrumb,
   onNavigateDashboard,
+  onNavigateResults,
+  onNavigateWeakTopics,
   onOpenProfile,
   onLogout,
   loggingOut = false,
@@ -39,6 +41,10 @@ export function StudentShell({
     setMobileMenuOpen(false)
     if (itemId === 'classes') {
       onNavigateDashboard?.()
+    } else if (itemId === 'results') {
+      onNavigateResults?.()
+    } else if (itemId === 'weak') {
+      onNavigateWeakTopics?.()
     }
   }
 
@@ -78,7 +84,8 @@ export function StudentShell({
             </p>
             {NAV_LEARNING.map((item) => {
               const isActive = activeNav === item.id
-              const isImplemented = item.id === 'classes'
+              const isImplemented =
+                item.id === 'classes' || item.id === 'results' || item.id === 'weak'
               return (
                 <button
                   key={item.id}
