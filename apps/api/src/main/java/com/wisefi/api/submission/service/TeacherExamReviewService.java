@@ -14,10 +14,12 @@ import com.wisefi.api.exam.dto.ExamLayout;
 import com.wisefi.api.exam.repository.ExamVersionRepository;
 import com.wisefi.api.grading.dto.AutomaticResult;
 import com.wisefi.api.grading.service.AutomaticResultView;
+import com.wisefi.api.notification.service.NotificationService;
 import com.wisefi.api.submission.dto.response.TeacherExamReviewResponse;
 import com.wisefi.api.submission.dto.response.TeacherExamReviewResponse.Answer;
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository;
 import com.wisefi.api.writing.repository.WritingDraftRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,10 +37,19 @@ public class TeacherExamReviewService {
 	private final WritingDraftRepository drafts;
 	private final AutomaticResultView automaticResults;
 	private final ObjectMapper mapper;
+	private final NotificationService notifications;
 
 	public TeacherExamReviewService(TeacherSubmissionRepository submissions, AttemptRepository attempts,
 			AttemptResultRepository results, AssignmentRepository assignments, ExamVersionRepository versions,
 			WritingDraftRepository drafts, AutomaticResultView automaticResults, ObjectMapper mapper) {
+		this(submissions, attempts, results, assignments, versions, drafts, automaticResults, mapper, null);
+	}
+
+	@Autowired
+	public TeacherExamReviewService(TeacherSubmissionRepository submissions, AttemptRepository attempts,
+			AttemptResultRepository results, AssignmentRepository assignments, ExamVersionRepository versions,
+			WritingDraftRepository drafts, AutomaticResultView automaticResults, ObjectMapper mapper,
+			NotificationService notifications) {
 		this.submissions = submissions;
 		this.attempts = attempts;
 		this.results = results;
@@ -47,6 +58,7 @@ public class TeacherExamReviewService {
 		this.drafts = drafts;
 		this.automaticResults = automaticResults;
 		this.mapper = mapper;
+		this.notifications = notifications;
 	}
 
 	@Transactional(readOnly = true)
@@ -107,12 +119,20 @@ public class TeacherExamReviewService {
 			throw conflict("Approve the score before publishing it.");
 		}
 		result.release(Instant.now());
+		if (notifications != null) {
+			notifications.notifyResultsReadyForAttempts(assignmentId, List.of(attemptId));
+		}
 	}
 
 	@Transactional
 	public int releaseApproved(long teacherId, long classId, long assignmentId) {
 		requireExam(teacherId, classId, assignmentId);
-		return results.releaseApprovedResults(assignmentId, Instant.now());
+		List<Long> approvedAttemptIds = results.findApprovedAttemptIdsForAssignment(assignmentId);
+		int releasedCount = results.releaseApprovedResults(assignmentId, Instant.now());
+		if (releasedCount > 0 && notifications != null && !approvedAttemptIds.isEmpty()) {
+			notifications.notifyResultsReadyForAttempts(assignmentId, approvedAttemptIds);
+		}
+		return releasedCount;
 	}
 
 	private void requireExam(long teacherId, long classId, long assignmentId) {

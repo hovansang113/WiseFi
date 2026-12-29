@@ -11,6 +11,8 @@ import com.wisefi.api.assignment.entity.AssignmentEntity;
 import com.wisefi.api.assignment.repository.AssignmentRepository;
 import com.wisefi.api.class_management.repository.ClassroomRepository;
 import com.wisefi.api.exam.repository.ExamVersionRepository;
+import com.wisefi.api.notification.service.NotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,12 +23,20 @@ public class ExamAssignmentService {
 	private final ExamVersionRepository versions;
 	private final ClassroomRepository classrooms;
 	private final AssignmentRepository assignments;
+	private final NotificationService notifications;
 
 	public ExamAssignmentService(ExamVersionRepository versions, ClassroomRepository classrooms,
 			AssignmentRepository assignments) {
+		this(versions, classrooms, assignments, null);
+	}
+
+	@Autowired
+	public ExamAssignmentService(ExamVersionRepository versions, ClassroomRepository classrooms,
+			AssignmentRepository assignments, NotificationService notifications) {
 		this.versions = versions;
 		this.classrooms = classrooms;
 		this.assignments = assignments;
+		this.notifications = notifications;
 	}
 
 	@Transactional
@@ -81,6 +91,9 @@ public class ExamAssignmentService {
 						request.mode() == AssignExamRequest.Mode.EXAM && Boolean.TRUE.equals(request.monitorFullscreen()),
 						request.dueAt(), request.rubric().name().toLowerCase(java.util.Locale.ROOT)))
 				.toList());
+		if (notifications != null) {
+			notifications.notifyAssignmentsCreated(teacherId, version.getTitle(), created);
+		}
 		return created.stream().map(item -> new AssignedExamResponse(item.getId(), item.getClassroomId(),
 				item.getExamVersionId(), version.getTitle(), item.getMode(), item.getDurationSeconds(), item.isMonitorTab(),
 				item.isRecordingRequired(), item.isMonitorCamera(), item.isMonitorFullscreen(), item.getDueAt(), item.getRubric())).toList();
