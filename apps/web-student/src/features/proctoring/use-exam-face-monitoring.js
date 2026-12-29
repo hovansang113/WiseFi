@@ -73,9 +73,8 @@ function captureJpeg(video) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.76))
 }
 
-function wait(ms) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms))
-}
+// At most one multiple-faces event (with a single evidence image) per 3 seconds.
+const MULTIPLE_FACES_EVIDENCE_INTERVAL_MS = 3_000
 
 export function useExamFaceMonitoring({
   assignmentId,
@@ -130,6 +129,7 @@ export function useExamFaceMonitoring({
     let eyesNotDetectedReported = false
     let absenceReported = false
     let multipleFacesReported = false
+    let lastMultipleFacesEventAt = -Infinity
     let headTurnReported = false
     let gazeAwayReported = false
     let currentSignal = 'monitoring'
@@ -174,12 +174,10 @@ export function useExamFaceMonitoring({
     const uploadEvidence = async (eventId) => {
       if (proctoringFaceAdapter.isMockEnabled || !eventId) return
       try {
-        for (let index = 0; index < 3 && !cancelled; index += 1) {
-          if (index > 0) await wait(450)
-          const blob = await captureJpeg(video)
-          if (!blob || blob.size > 5 * 1024 * 1024) continue
-          await proctoringApi.uploadEvidence({ attemptId, eventId, blob })
-        }
+        if (cancelled) return
+        const blob = await captureJpeg(video)
+        if (!blob || blob.size > 5 * 1024 * 1024) return
+        await proctoringApi.uploadEvidence({ attemptId, eventId, blob })
       } catch (error) {
         setMessage(error?.status === 503
           ? 'Sự kiện đã được ghi; ảnh chờ cấu hình Cloudinary.'
@@ -306,8 +304,10 @@ export function useExamFaceMonitoring({
         multipleFacesStartedAt ??= observedAt
         if (
           !multipleFacesReported &&
-          observedAt - multipleFacesStartedAt >= FACE_SIGNAL_CONFIG.multipleFacesThresholdMs
+          observedAt - multipleFacesStartedAt >= FACE_SIGNAL_CONFIG.multipleFacesThresholdMs &&
+          observedAt - lastMultipleFacesEventAt >= MULTIPLE_FACES_EVIDENCE_INTERVAL_MS
         ) {
+          lastMultipleFacesEventAt = observedAt
           const eventRequest = proctoringFaceAdapter.recordMultipleFaces(details, { faceCount: Math.min(faceCount, 2) })
           if (eventRequest && typeof eventRequest.then === 'function') {
             const evidenceWorkflow = eventRequest.then((event) => uploadEvidence(event?.id))

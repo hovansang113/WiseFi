@@ -109,7 +109,7 @@ public class ExamAssignmentService {
 		boolean active = Boolean.TRUE.equals(request.active());
 		if (!"exam".equalsIgnoreCase(assignment.getMode())
 				&& (monitorTab || monitorCamera || monitorFullscreen)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Practice khÃ´ng dÃ¹ng giÃ¡m sÃ¡t phÃ²ng thi.");
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Practice không dùng giám sát phòng thi.");
 		}
 
 		boolean policyChanged = assignment.isMonitorTab() != monitorTab
@@ -118,7 +118,7 @@ public class ExamAssignmentService {
 		boolean activeChanged = assignment.isActive() != active;
 		if ((policyChanged || activeChanged) && assignments.countStartedAttempts(assignmentId) > 0) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT,
-					"KhÃ´ng thá»ƒ sá»­a yÃªu cáº§u hoáº·c thu há»“i bÃ i sau khi há»c sinh báº¯t Ä‘áº§u lÃ m.");
+					"Không thể sửa yêu cầu hoặc thu hồi bài sau khi học sinh bắt đầu làm.");
 		}
 		if (policyChanged || activeChanged) {
 			assignment.updateManagement(monitorTab, monitorCamera, monitorFullscreen, active);
