@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { submissionsApi } from '../api/submissions-api.js'
 import { ExamReviewPanel } from '../components/exam-review-panel.jsx'
+import { ExportScoresModal } from '../../progress/components/export-scores-modal.jsx'
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'Tất cả', countKey: 'all' },
@@ -68,6 +69,7 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
   const [openAttemptId, setOpenAttemptId] = useState(null)
   const [publishing, setPublishing] = useState(false)
   const [publishError, setPublishError] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   function refreshSubmissions() {
     setReloadTick((value) => value + 1)
@@ -209,9 +211,18 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
           <h1 className="text-[16px] font-bold text-[var(--color-text-primary)]">
             {assignment.title}
           </h1>
-          <WiseFiBadge tone="green">
-            Đã nộp {assignment.submittedCount}/{assignment.studentCount}
-          </WiseFiBadge>
+          <div className="flex flex-wrap items-center gap-2">
+            <WiseFiBadge tone="green">
+              Đã nộp {assignment.submittedCount}/{assignment.studentCount}
+            </WiseFiBadge>
+            <WiseFiButton
+              variant="outline"
+              className="px-3.5 py-1.5 text-[13px]"
+              onClick={() => setExportOpen(true)}
+            >
+              Xuất bảng điểm
+            </WiseFiButton>
+          </div>
         </div>
 
         <div className="hidden grid-cols-[minmax(200px,1.4fr)_130px_130px_170px_170px] items-center gap-3 rounded-[10px] bg-[#f8fafc] px-[14px] py-[10px] text-[11px] font-bold text-[var(--color-text-muted)] md:grid">
@@ -282,6 +293,12 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
           </div>
         )}
       </section>
+      <ExportScoresModal
+        open={exportOpen}
+        classId={classId}
+        assignmentId={assignmentId}
+        onClose={() => setExportOpen(false)}
+      />
     </div>
   )
 }
