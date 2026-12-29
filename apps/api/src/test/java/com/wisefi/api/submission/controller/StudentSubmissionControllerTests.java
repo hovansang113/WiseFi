@@ -8,6 +8,7 @@ import java.util.Optional;
 
 import com.wisefi.api.auth.security.SecurityConfig;
 import com.wisefi.api.submission.dto.response.StudentSubmissionStatusResponse;
+import com.wisefi.api.submission.dto.response.StudentWeakTopicsResponse;
 import com.wisefi.api.submission.service.StudentSubmissionService;
 import com.wisefi.api.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -151,5 +152,23 @@ class StudentSubmissionControllerTests {
 				.andExpect(jsonPath("$.teacherApproved").value(true))
 				.andExpect(jsonPath("$.correctAnswers.q1").value("A"))
 				.andExpect(jsonPath("$.publishedScore").value(8.5));
+	}
+
+	@Test
+	void weakTopicsRequiresStudentAuthAndReturnsWeaknesses() throws Exception {
+		mvc.perform(get("/api/student/weak-topics"))
+				.andExpect(status().isUnauthorized());
+
+		stubToken("student-token", "7", "student");
+		when(submissionService.getWeakTopics(7L)).thenReturn(new StudentWeakTopicsResponse(List.of(
+				new StudentWeakTopicsResponse.WeakTopicItem(
+						"Past Simple", 2, 0, "Nhầm thì quá khứ đơn.", "Ôn lại động từ bất quy tắc.",
+						List.of(new StudentWeakTopicsResponse.QuestionReference(502L, "ENG-10A", "Exam final", List.of("q2")))))));
+
+		mvc.perform(get("/api/student/weak-topics")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer student-token"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.weakTopics[0].topic").value("Past Simple"))
+				.andExpect(jsonPath("$.weakTopics[0].incorrectCount").value(2));
 	}
 }

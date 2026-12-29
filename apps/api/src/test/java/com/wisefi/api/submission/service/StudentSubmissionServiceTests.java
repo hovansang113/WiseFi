@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
+import com.wisefi.api.submission.repository.StudentSubmissionRepository.ReleasedResultRow;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
 import com.wisefi.api.attempt.service.AttemptFinalizationService;
 import com.wisefi.api.grading.integration.groq.GroqFeedbackClient;
@@ -186,5 +187,30 @@ class StudentSubmissionServiceTests {
 		assertNotNull(status.publishedItemResults());
 		assertNotNull(status.publishedTopicAnalysis());
 		assertEquals(Map.of("q1", "A", "q2", "We went home."), status.correctAnswers());
+	}
+
+	@Test
+	void weakTopicsAggregatesOnlyWeakTopicsFromReleasedResults() {
+		Instant now = Instant.parse("2026-12-29T02:00:00Z");
+		var row = new ReleasedResultRow(
+				502L, 101L, "ENG-10A · Tiếng Anh 10", "Exam final", "exam",
+				new BigDecimal("7.5"), 3, 1, 0,
+				"""
+				{"version":1,"reviewCount":0,"possiblePoints":10,"sections":[],
+				"topics":[{"label":"Grammar","correct":2,"incorrect":0,"blank":0,"review":0},
+				          {"label":"Past Simple","correct":1,"incorrect":1,"blank":0,"review":0}],
+				"items":{"q1":{"status":"correct","topic":"Grammar"},"q2":{"status":"incorrect","topic":"Past Simple"}}}
+				""",
+				"[{\"topic\":\"Past Simple\",\"observation\":\"Chưa chia động từ quá khứ.\",\"recommendation\":\"Ôn bảng động từ bất quy tắc.\"}]",
+				"ready", now, now, now);
+		when(repository.findReleasedResultsForStudent(7L)).thenReturn(java.util.List.of(row));
+
+		var response = service.getWeakTopics(7L);
+
+		assertEquals(1, response.weakTopics().size());
+		assertEquals("Past Simple", response.weakTopics().get(0).topic());
+		assertEquals(1, response.weakTopics().get(0).incorrectCount());
+		assertEquals("Chưa chia động từ quá khứ.", response.weakTopics().get(0).explanation());
+		assertEquals(java.util.List.of("q2"), response.weakTopics().get(0).references().get(0).questionIds());
 	}
 }

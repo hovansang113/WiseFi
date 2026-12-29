@@ -29,6 +29,7 @@ export function StudentShell({
   onNavigateDashboard,
   onNavigateResults,
   onNavigateWeakTopics,
+  onNavigateGuide,
   onOpenProfile,
   onLogout,
   loggingOut = false,
@@ -50,6 +51,8 @@ export function StudentShell({
       onNavigateResults?.()
     } else if (itemId === 'weak') {
       onNavigateWeakTopics?.()
+    } else if (itemId === 'help') {
+      onNavigateGuide?.()
     }
   }
 
@@ -117,18 +120,29 @@ export function StudentShell({
             <p className="pb-1 pl-[10px] text-[11px] font-semibold tracking-[0.6px] text-[#94a3b8]">
               CÁ NHÂN
             </p>
-            {NAV_PERSONAL.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                disabled
-                title="Tính năng thuộc User Story tiếp theo"
-                className="flex w-full cursor-default items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-left text-[13px] font-medium text-[var(--color-text-secondary)] opacity-75"
-              >
-                <img src={item.icon} alt="" className="size-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            ))}
+            {NAV_PERSONAL.map((item) => {
+              const isActive = activeNav === item.id
+              const isImplemented = item.id === 'help'
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={!isImplemented}
+                  onClick={() => handleNavClick(item.id)}
+                  title={!isImplemented ? 'Tính năng thuộc User Story tiếp theo' : undefined}
+                  className={cn(
+                    'flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-left text-[13px] transition-colors',
+                    isActive
+                      ? 'bg-[var(--color-bg-teacher-soft)] font-semibold text-[var(--color-text-teacher)]'
+                      : 'font-medium text-[var(--color-text-secondary)]',
+                    isImplemented ? 'cursor-pointer hover:bg-[#f8fafc]' : 'cursor-default opacity-75',
+                  )}
+                >
+                  <img src={item.icon} alt="" className="size-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              )
+            })}
           </div>
         </nav>
 

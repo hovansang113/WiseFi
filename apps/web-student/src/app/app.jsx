@@ -28,6 +28,7 @@ import { AssignmentHandoffPage } from '../features/dashboard/pages/assignment-ha
 import { PreExamPage } from '../features/pre-exam/pages/pre-exam-page.jsx'
 import { AiConversationsPage } from '../features/submission/pages/ai-conversations-page.jsx'
 import { SubmissionStatusPage } from '../features/submission/pages/submission-status-page.jsx'
+import { WeakTopicsPage } from '../features/submission/pages/weak-topics-page.jsx'
 import { useExamCameraMonitoring } from '../features/proctoring/use-exam-camera-monitoring.js'
 import { useExamTabMonitoring } from '../features/proctoring/use-exam-tab-monitoring.js'
 import { clearPreflightSession } from '../features/proctoring/proctoring-preflight-session.js'
@@ -73,7 +74,8 @@ function StudentDashboardRoute({
       }
       onNavigateDashboard={() => navigate('/dashboard')}
       onNavigateResults={() => navigate('/results')}
-      onNavigateWeakTopics={() => navigate('/ai-history')}
+      onNavigateWeakTopics={() => navigate('/weak-topics')}
+      onNavigateGuide={() => navigate('/learning-guide')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -171,7 +173,8 @@ function StudentClassDetailRoute({
       }
       onNavigateDashboard={() => navigate('/dashboard')}
       onNavigateResults={() => navigate('/results')}
-      onNavigateWeakTopics={() => navigate('/ai-history')}
+      onNavigateWeakTopics={() => navigate('/weak-topics')}
+      onNavigateGuide={() => navigate('/learning-guide')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -329,7 +332,8 @@ function StudentAssignmentRoute({
       }
       onNavigateDashboard={() => navigate('/dashboard')}
       onNavigateResults={() => navigate('/results')}
-      onNavigateWeakTopics={() => navigate('/ai-history')}
+      onNavigateWeakTopics={() => navigate('/weak-topics')}
+      onNavigateGuide={() => navigate('/learning-guide')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -386,6 +390,11 @@ function StudentAssignmentRoute({
               state: { assignment: matchedAssignment },
             })
           }
+          onOpenAiAssistant={(target) =>
+            navigate('/learning-guide', {
+              state: { openAiTarget: target },
+            })
+          }
           onOpenPreExam={() =>
             navigate(`/assignments/${assignmentId}/pre-exam`, {
               state: { assignment: matchedAssignment },
@@ -432,7 +441,8 @@ function StudentResultsRoute({ dashboard, loggingOut, onLogout }) {
       }
       onNavigateDashboard={() => navigate('/dashboard')}
       onNavigateResults={() => navigate('/results')}
-      onNavigateWeakTopics={() => navigate('/ai-history')}
+      onNavigateWeakTopics={() => navigate('/weak-topics')}
+      onNavigateGuide={() => navigate('/learning-guide')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -494,7 +504,7 @@ function StudentResultsRoute({ dashboard, loggingOut, onLogout }) {
   )
 }
 
-function StudentAiHistoryRoute({ dashboard, loggingOut, onLogout, onUnauthorized }) {
+function StudentWeakTopicsRoute({ dashboard, loggingOut, onLogout, onUnauthorized }) {
   const navigate = useNavigate()
 
   return (
@@ -510,12 +520,61 @@ function StudentAiHistoryRoute({ dashboard, loggingOut, onLogout, onUnauthorized
       }
       onNavigateDashboard={() => navigate('/dashboard')}
       onNavigateResults={() => navigate('/results')}
-      onNavigateWeakTopics={() => navigate('/ai-history')}
+      onNavigateWeakTopics={() => navigate('/weak-topics')}
+      onNavigateGuide={() => navigate('/learning-guide')}
+      onOpenProfile={() => navigate('/profile')}
+      onLogout={onLogout}
+      loggingOut={loggingOut}
+    >
+      <WeakTopicsPage
+        onStartPractice={(exam) =>
+          navigate('/learning-guide', {
+            state: {
+              openAiTarget: {
+                assignmentId: exam.assignmentId,
+                questionId: '__practice__',
+                questionType: 'PRACTICE',
+                assignmentTitle: exam.assignmentTitle,
+                prompt: `Bài kiểm tra gốc: ${exam.assignmentTitle}`,
+              },
+            },
+          })
+        }
+        onBackToDashboard={() => navigate('/dashboard')}
+        onUnauthorized={onUnauthorized}
+      />
+    </StudentShell>
+  )
+}
+
+function StudentLearningGuideRoute({ dashboard, loggingOut, onLogout, onUnauthorized }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const initialTarget = location.state?.openAiTarget || null
+  const initialTopic = location.state?.topic || ''
+
+  return (
+    <StudentShell
+      student={dashboard?.student}
+      activeNav="help"
+      breadcrumb={
+        <>
+          <span className="font-normal text-[var(--color-text-muted)]">Cá nhân</span>
+          <span className="text-[#cbd5e1]">/</span>
+          <span className="font-semibold text-[var(--color-text-primary)]">Hướng dẫn học</span>
+        </>
+      }
+      onNavigateDashboard={() => navigate('/dashboard')}
+      onNavigateResults={() => navigate('/results')}
+      onNavigateWeakTopics={() => navigate('/weak-topics')}
+      onNavigateGuide={() => navigate('/learning-guide')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
       <AiConversationsPage
+        initialTarget={initialTarget}
+        initialTopic={initialTopic}
         onOpenAssignmentResults={(assignmentId) => navigate(`/assignments/${assignmentId}/results`)}
         onBackToDashboard={() => navigate('/dashboard')}
         onUnauthorized={onUnauthorized}
@@ -553,7 +612,8 @@ function StudentProfileRoute({
       }
       onNavigateDashboard={() => navigate('/dashboard')}
       onNavigateResults={() => navigate('/results')}
-      onNavigateWeakTopics={() => navigate('/ai-history')}
+      onNavigateWeakTopics={() => navigate('/weak-topics')}
+      onNavigateGuide={() => navigate('/learning-guide')}
       onOpenProfile={() => navigate('/profile')}
       onLogout={onLogout}
       loggingOut={loggingOut}
@@ -778,9 +838,9 @@ function StudentWorkspace() {
           }
         />
         <Route
-          path="/ai-history"
+          path="/weak-topics"
           element={
-            <StudentAiHistoryRoute
+            <StudentWeakTopicsRoute
               dashboard={dashboard}
               loggingOut={loggingOut}
               onLogout={handleLogout}
@@ -788,6 +848,18 @@ function StudentWorkspace() {
             />
           }
         />
+        <Route
+          path="/learning-guide"
+          element={
+            <StudentLearningGuideRoute
+              dashboard={dashboard}
+              loggingOut={loggingOut}
+              onLogout={handleLogout}
+              onUnauthorized={handleUnauthorized}
+            />
+          }
+        />
+        <Route path="/ai-history" element={<Navigate to="/learning-guide" replace />} />
         <Route
           path="/profile"
           element={

@@ -2,6 +2,7 @@ package com.wisefi.api.submission.repository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import com.wisefi.api.class_management.entity.ClassroomEntity;
@@ -104,4 +105,56 @@ public interface StudentSubmissionRepository extends JpaRepository<ClassroomEnti
 	Optional<SubmissionRow> findSubmissionForStudent(
 			@Param("studentId") long studentId,
 			@Param("assignmentId") long assignmentId);
+
+	record ReleasedResultRow(
+			long assignmentId,
+			long classroomId,
+			String classroomRawName,
+			String assignmentTitle,
+			String mode,
+			BigDecimal score,
+			Integer correctCount,
+			Integer incorrectCount,
+			Integer blankCount,
+			String itemResultsJson,
+			String topicAnalysisJson,
+			String analysisStatus,
+			Instant gradedAt,
+			Instant reviewedAt,
+			Instant analyzedAt
+	) {
+	}
+
+	@Query("""
+			select new com.wisefi.api.submission.repository.StudentSubmissionRepository$ReleasedResultRow(
+				a.id,
+				a.classroomId,
+				c.name,
+				v.title,
+				a.mode,
+				res.score,
+				res.correctCount,
+				res.incorrectCount,
+				res.blankCount,
+				res.itemResults,
+				res.topicAnalysis,
+				res.analysisStatus,
+				res.gradedAt,
+				res.reviewedAt,
+				res.analyzedAt
+			)
+			from AssignmentEntity a
+			join ClassroomEntity c on c.id = a.classroomId
+			join ClassroomMemberEntity m on m.id.classroomId = c.id and m.id.studentId = :studentId
+			join UserEntity u on u.id = m.id.studentId and u.role = 'student' and u.status = 'active'
+			join ExamVersionEntity v on v.id = a.examVersionId
+			join AttemptEntity att on att.assignmentId = a.id and att.studentId = :studentId
+			join AttemptResultEntity res on res.attemptId = att.id
+			where c.archivedAt is null
+			  and att.status in ('submitted', 'timed_out')
+			  and res.gradingStatus = 'ready'
+			  and (a.mode <> 'exam' or res.reviewStatus = 'sent')
+			order by coalesce(res.releasedAt, res.gradedAt) desc, a.id desc
+			""")
+	List<ReleasedResultRow> findReleasedResultsForStudent(@Param("studentId") long studentId);
 }

@@ -48,14 +48,13 @@ function AskAiFloatingButton({ visible, onClick }) {
         event.stopPropagation()
         onClick(event.currentTarget.getBoundingClientRect())
       }}
-      className={`absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-[#bfdbfe] bg-white px-3 py-1.5 text-[12px] font-semibold text-[var(--color-text-teacher)] shadow-sm transition-all duration-150 hover:bg-[#eff6ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-action-teacher)] ${
+      className={`absolute right-3 top-3 z-10 inline-flex items-center rounded-full border border-[#bfdbfe] bg-white px-3 py-1.5 text-[12px] font-semibold text-[var(--color-text-teacher)] shadow-sm transition-all duration-150 hover:bg-[#eff6ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-action-teacher)] ${
         visible
           ? 'pointer-events-auto opacity-100'
           : 'pointer-events-none opacity-0 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100 sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100'
       }`}
     >
-      <span aria-hidden="true">✨</span>
-      <span>Ask AI assistant</span>
+      Ask AI assistant
     </button>
   )
 }

@@ -8,6 +8,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "student_ai_conversations")
@@ -40,6 +42,14 @@ public class StudentAiConversationEntity {
 	@Column(name = "question_preview", nullable = false, length = 300)
 	private String questionPreview;
 
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "practice_worksheet")
+	private String practiceWorksheet;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "practice_evaluation")
+	private String practiceEvaluation;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -66,6 +76,17 @@ public class StudentAiConversationEntity {
 	}
 
 	public void touch(Instant now) {
+		this.updatedAt = now;
+	}
+
+	public void updatePracticeWorksheet(String worksheetJson, Instant now) {
+		this.practiceWorksheet = worksheetJson;
+		this.practiceEvaluation = null;
+		this.updatedAt = now;
+	}
+
+	public void recordPracticeEvaluation(String evaluationJson, Instant now) {
+		this.practiceEvaluation = evaluationJson;
 		this.updatedAt = now;
 	}
 
@@ -103,6 +124,14 @@ public class StudentAiConversationEntity {
 
 	public String getQuestionPreview() {
 		return questionPreview;
+	}
+
+	public String getPracticeWorksheet() {
+		return practiceWorksheet;
+	}
+
+	public String getPracticeEvaluation() {
+		return practiceEvaluation;
 	}
 
 	public Instant getCreatedAt() {

@@ -132,6 +132,8 @@ CREATE TABLE student_ai_conversations (
     section_label VARCHAR(200),
     topic_label VARCHAR(160),
     question_preview VARCHAR(300) NOT NULL,
+    practice_worksheet CLOB,
+    practice_evaluation CLOB,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (student_id, attempt_id, question_id)
