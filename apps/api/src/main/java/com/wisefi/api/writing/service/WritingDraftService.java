@@ -143,7 +143,7 @@ public class WritingDraftService {
 	public WritingDraftResponse startOrResumeAttempt(long studentId, long assignmentId) {
 		// Concurrent starts need a stable row to lock before an attempt exists.
 		users.findByIdForUpdate(studentId);
-		AssignmentResolution resolution = validateStudentAndAssignment(studentId, assignmentId);
+		AssignmentResolution resolution = lockAndValidateAssignment(studentId, assignmentId);
 		if (resolution.assignment() == null) {
 			WritingDraftEntity draft = writingDrafts.findByStudentIdAndAssignmentId(studentId, assignmentId).orElse(null);
 			return buildResponse(assignmentId, draft, null, null);
@@ -161,7 +161,7 @@ public class WritingDraftService {
 
 	@Transactional
 	public WritingDraftResponse saveDraft(long studentId, long assignmentId, SaveWritingDraftRequest request) {
-		AssignmentResolution resolution = validateStudentAndAssignment(studentId, assignmentId);
+		AssignmentResolution resolution = lockAndValidateAssignment(studentId, assignmentId);
 		WritingAssignmentContext context = resolution.context();
 		if (context != null && !context.editable()) {
 			throw new WritingDraftException(
@@ -215,7 +215,7 @@ public class WritingDraftService {
 
 	@Transactional
 	public WritingDraftResponse pauseAttempt(long studentId, long assignmentId, PauseAttemptRequest request) {
-		AssignmentResolution resolution = validateStudentAndAssignment(studentId, assignmentId);
+		AssignmentResolution resolution = lockAndValidateAssignment(studentId, assignmentId);
 		if (resolution.assignment() == null) {
 			WritingDraftEntity draft = writingDrafts.findByStudentIdAndAssignmentId(studentId, assignmentId).orElse(null);
 			return buildResponse(assignmentId, draft, null, null);
@@ -243,7 +243,7 @@ public class WritingDraftService {
 				? attempts.findWithLockByAssignmentIdAndStudentId(assignmentId, studentId).orElse(null)
 				: null;
 
-		AssignmentResolution resolution = validateStudentAndAssignment(studentId, assignmentId);
+		AssignmentResolution resolution = validateStudentAndAssignment(studentId, assignmentId, true);
 		if (resolution.assignment() == null) {
 			throw new WritingDraftException(
 					DraftErrorCode.INVALID_ASSIGNMENT,
@@ -403,6 +403,19 @@ public class WritingDraftService {
 	}
 
 	private AssignmentResolution validateStudentAndAssignment(long studentId, long assignmentId) {
+		return validateStudentAndAssignment(studentId, assignmentId, false);
+	}
+
+	private AssignmentResolution lockAndValidateAssignment(long studentId, long assignmentId) {
+		if (assignmentId > 0) {
+			// Lock before loading the attempt into the persistence context. Serialize
+			// autosave/pause with submit so a stale save cannot replace the snapshot.
+			attempts.findWithLockByAssignmentIdAndStudentId(assignmentId, studentId);
+		}
+		return validateStudentAndAssignment(studentId, assignmentId, true);
+	}
+
+	private AssignmentResolution validateStudentAndAssignment(long studentId, long assignmentId, boolean attemptLocked) {
 		if (assignmentId <= 0) {
 			throw new WritingDraftException(
 					DraftErrorCode.INVALID_ASSIGNMENT,
@@ -467,7 +480,9 @@ public class WritingDraftService {
 						.orElse(new WordRange(null, null));
 
 		if (attempt != null && attempt.isExpired(Instant.now(clock)) && finalizationService != null) {
-			attempt = finalizationService.finalizeIfExpired(attempt.getId());
+			attempt = attemptLocked
+					? finalizationService.finalizeLockedAttempt(attempt, "timed_out", attempt.getDeadlineAt(), 0)
+					: finalizationService.finalizeIfExpired(attempt.getId());
 		}
 		boolean editable = attempt == null || !attempt.isFinalized();
 

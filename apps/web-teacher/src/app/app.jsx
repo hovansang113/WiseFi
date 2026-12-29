@@ -14,6 +14,7 @@ import { portal } from '../features/auth/portal.js'
 import { ClassroomManager } from '../features/classes/classroom-manager.jsx'
 import { TeacherExamPage } from '../features/exams/pages/teacher-exam-page.jsx'
 import { WritingCriteriaPage } from '../features/exams/pages/writing-criteria-page.jsx'
+import { SubmissionReviewPage } from '../features/submissions/pages/submission-review-page.jsx'
 import { AssignmentSubmissionsPage } from '../features/submissions/pages/assignment-submissions-page.jsx'
 import { TeacherProctorReviewPage } from '../features/proctoring/pages/teacher-proctor-review-page.jsx'
 
@@ -219,7 +220,7 @@ function TeacherClassDetailRoute({
 }
 
 function TeacherAssignmentSubmissionsRoute({ dashboard, loggingOut, onLogout }) {
-  const { classId, assignmentId } = useParams()
+  const { classId, assignmentId, attemptId } = useParams()
   const navigate = useNavigate()
   const [assignmentTitle, setAssignmentTitle] = useState('')
   const classes = dashboard?.classes || []
@@ -267,12 +268,14 @@ function TeacherAssignmentSubmissionsRoute({ dashboard, loggingOut, onLogout }) 
       onLogout={onLogout}
       loggingOut={loggingOut}
     >
-      <AssignmentSubmissionsPage
+      {attemptId ? <SubmissionReviewPage classId={classId} assignmentId={assignmentId} attemptId={attemptId}
+        onBack={() => navigate(`/classes/${classId}/assignments/${assignmentId}/submissions`)}
+        onAssignmentLoaded={handleAssignmentLoaded} /> : <AssignmentSubmissionsPage
         classId={classId}
         assignmentId={assignmentId}
         onBack={() => navigate(`/classes/${classId}/submissions`)}
         onAssignmentLoaded={handleAssignmentLoaded}
-      />
+      />}
     </TeacherShell>
   )
 }
@@ -692,6 +695,7 @@ function TeacherWorkspace() {
             />
           }
         />
+        <Route path="/classes/:classId/assignments/:assignmentId/submissions/:attemptId/review" element={<TeacherAssignmentSubmissionsRoute dashboard={dashboard} loggingOut={loggingOut} onLogout={handleLogout} />} />
         <Route
           path="/classes/:classId/assignments/:assignmentId/submissions"
           element={

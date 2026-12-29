@@ -4,6 +4,7 @@ import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-pri
 import { writingDraftApi } from '../../writing/api/writing-draft-api.js'
 import { submissionApi } from '../api/submission-api.js'
 import { SubmittedAnswers } from '../components/submitted-answers.jsx'
+import { TeacherSentenceComments } from '../components/teacher-sentence-comments.jsx'
 import {
   SUBMISSION_HEADLINES,
   WAITING_FOR_TEACHER_MESSAGE,
@@ -451,6 +452,7 @@ export function SubmissionStatusPage({
         </div>
       )}
 
+      {isResultsAvailable && <TeacherSentenceComments assignmentId={assignmentId} />}
       <SubmittedAnswers
         draft={submittedDraft}
         itemResults={automaticResult?.details.items}

@@ -108,10 +108,8 @@ public class FeedbackWorkService {
 		}
 		if (questions.isEmpty()) {
 			String reviewKey = exam ? "item_1" : null;
-			drafts.findByStudentIdAndAssignmentId(attempt.getStudentId(), attempt.getAssignmentId())
-					.filter(draft -> !draft.getContent().isBlank())
-					.ifPresent(draft -> samples.add(new AnswerSample("Viết", version.getInstructions(), draft.getContent(),
-							null, reviewKey)));
+			String writing = answers.path("__writing").asString("");
+			if (!writing.isBlank()) samples.add(new AnswerSample("Viết", version.getInstructions(), writing, null, reviewKey));
 			if (reviewKey != null && !samples.isEmpty()) {
 				writingWeights.put(reviewKey, BigDecimal.ONE);
 				possible = BigDecimal.ONE;
@@ -156,6 +154,11 @@ public class FeedbackWorkService {
 				row.failAnalysis();
 			} else {
 				row.completeAnalysis(mapper.writeValueAsString(analysis.notes()), Instant.now());
+				if (!analysis.criterionScores().isEmpty() && row.getItemResults() != null) {
+					var details = (tools.jackson.databind.node.ObjectNode) mapper.readTree(row.getItemResults());
+					details.set("rubricScores", mapper.valueToTree(analysis.criterionScores()));
+					row.recordRubricResults(mapper.writeValueAsString(details));
+				}
 				if (draftScore != null && "pending_review".equals(row.getReviewStatus())) {
 					row.recordAiDraftScore(draftScore.combine(analysis.writingScores()));
 				}

@@ -134,7 +134,7 @@ public class NotificationService {
 					classroomCode,
 					assignment.getDueAt()
 			);
-			String message = "You have a new assignment from " + teacherName;
+			String message = "Bạn có bài tập mới từ " + teacherName;
 			String targetUrl = "/assignments/" + assignment.getId() + "/pre-exam";
 
 			for (long studentId : studentIds) {
@@ -175,7 +175,7 @@ public class NotificationService {
 
 		String classroomCode = NotificationContextRepository.extractClassroomCode(
 				assignment.classroomRawName(), assignment.classroomId());
-		String message = "Results for " + assignment.assignmentTitle() + " are ready";
+		String message = "Kết quả bài " + assignment.assignmentTitle() + " đã sẵn sàng";
 		String targetUrl = "/assignments/" + assignment.assignmentId() + "/results";
 		Instant now = Instant.now(clock);
 
@@ -271,7 +271,7 @@ public class NotificationService {
 					assignment.dueAt()
 			);
 			existing.updateBatchContent(
-					mergedCount + " submissions are ready for review",
+					mergedCount + " bài nộp đã sẵn sàng để duyệt",
 					serializeMetadata(nextMeta),
 					now
 			);
@@ -294,7 +294,7 @@ public class NotificationService {
 				"teacher",
 				NotificationType.AI_GRADING_READY.name(),
 				"AI đã chấm xong lô bài nộp",
-				batchCount + " submissions are ready for review",
+				batchCount + " bài nộp đã sẵn sàng để duyệt",
 				serializeMetadata(metadata),
 				targetUrl,
 				null,
@@ -345,7 +345,7 @@ public class NotificationService {
 				"student",
 				NotificationType.CLASS_JOINED,
 				"Tham gia lớp học thành công",
-				"You have joined " + resolvedClassName,
+				"Bạn đã tham gia lớp " + resolvedClassName,
 				metadata,
 				"/classes/" + classroomId,
 				studentDedupeKey,
@@ -359,7 +359,7 @@ public class NotificationService {
 				"teacher",
 				NotificationType.STUDENT_JOINED_CLASS,
 				"Học sinh mới tham gia lớp",
-				resolvedStudentName + " has joined " + resolvedClassName,
+				resolvedStudentName + " đã tham gia lớp " + resolvedClassName,
 				metadata,
 				"/classes/" + classroomId + "/students",
 				teacherDedupeKey,

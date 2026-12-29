@@ -5,3 +5,4 @@
 - [Exam monitoring and per-student teacher review](features/exam-monitoring-student-dashboard.md)
 - [Exam eye detection](features/exam-eye-detection.md)
 - [Teacher management of issued assignments](features/teacher-assignment-management.md)
+- [Teacher AI submission review](features/teacher-ai-submission-review.md)

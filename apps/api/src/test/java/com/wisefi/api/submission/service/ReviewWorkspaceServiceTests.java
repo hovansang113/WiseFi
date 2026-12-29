@@ -1,0 +1,78 @@
+package com.wisefi.api.submission.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.*;
+import com.wisefi.api.attempt.entity.*;
+import com.wisefi.api.attempt.repository.*;
+import com.wisefi.api.assignment.repository.AssignmentRepository;
+import com.wisefi.api.exam.repository.ExamVersionRepository;
+import com.wisefi.api.grading.service.AutomaticResultView;
+import com.wisefi.api.submission.repository.TeacherSubmissionRepository;
+import com.wisefi.api.submission.dto.response.ReviewWorkspace;
+import com.wisefi.api.submission.dto.response.ReviewWorkspace.*;
+import com.wisefi.api.submission.dto.request.SaveReviewWorkspaceRequest;
+import com.wisefi.api.user.repository.UserRepository;
+import org.junit.jupiter.api.*;
+import org.springframework.jdbc.core.*;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
+
+class ReviewWorkspaceServiceTests {
+    private ReviewWorkspaceService service;
+    private TeacherSubmissionRepository submissions;
+    private AttemptResultEntity result;
+    private JdbcTemplate jdbc;
+    private ReviewWorkspace workspace;
+    @BeforeEach
+    void setup() {
+        submissions=mock(TeacherSubmissionRepository.class);
+        var attempts=mock(AttemptRepository.class); var results=mock(AttemptResultRepository.class);
+        jdbc=mock(JdbcTemplate.class); var attempt=mock(AttemptEntity.class);
+        when(submissions.ownsAssignment(1,2,3)).thenReturn(true);
+        when(attempt.getAssignmentId()).thenReturn(3L);when(attempt.isFinalized()).thenReturn(true);
+        when(attempts.findById(4L)).thenReturn(Optional.of(attempt));
+        result=new AttemptResultEntity(4,BigDecimal.ZERO,0,0,0,"{}",Instant.now(),false);result.prepareForReview(null);
+        when(results.findById(4L)).thenReturn(Optional.of(result));when(results.findByIdWithLock(4L)).thenReturn(Optional.of(result));
+        workspace=new ReviewWorkspace(1,"pending_review","Student",Instant.now(),"Exam","exam",0,
+            List.of(new Answer("q1","Prompt","Hello.",List.of(new Sentence("q1:1",1,"Hello.")))),
+            List.of(new Component("criterion","Content",BigDecimal.TEN,null,null,true)),
+            List.of(),List.of(),null,null,List.of());
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<ReviewWorkspace>>any(),eq(4L)))
+            .thenAnswer(invocation->List.of(workspace));
+        service=new ReviewWorkspaceService(submissions,attempts,results,mock(AssignmentRepository.class),mock(ExamVersionRepository.class),mock(UserRepository.class),mock(AutomaticResultView.class),jdbc,JsonMapper.builder().findAndAddModules().build());
+    }
+    private SaveReviewWorkspaceRequest request(long version,BigDecimal score,List<Comment> comments,boolean reviewed) {
+        return new SaveReviewWorkspaceRequest(version,Map.of("criterion",score),comments,List.of(),reviewed);
+    }
+    @Test void rejectsOtherTeachersBeforeReadingContent() {
+        assertThrows(ResponseStatusException.class,()->service.get(8,2,3,4));
+        verifyNoInteractions(jdbc);
+    }
+    @Test void rejectsStaleRevisionAndInvalidRanges() {
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->service.save(1,2,3,4,request(0,BigDecimal.ONE,List.of(),false))).getStatusCode().value());
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->service.save(1,2,3,4,request(1,new BigDecimal("10.001"),List.of(),false))).getStatusCode().value());
+    }
+    @Test void rejectsCommentAnchorFromAnotherSubmission() {
+        assertThrows(ResponseStatusException.class,()->service.save(1,2,3,4,request(1,BigDecimal.ONE,List.of(new Comment("c1","other:1","Text")),false)));
+    }
+    @Test void manualReviewPersistsScoreCommentAndAuditAndDoesNotPublish() {
+        var saved=service.save(1,2,3,4,request(1,new BigDecimal("8.5"),List.of(new Comment("c1","q1:1","Good sentence")),true));
+        assertEquals("approved",saved.reviewStatus());assertEquals("approved",result.getReviewStatus());
+        assertEquals(new BigDecimal("8.500"),saved.totalScore());assertEquals(2,saved.version());assertNull(result.getReleasedAt());
+        verify(jdbc,times(3)).update(startsWith("insert into submission_review_audit"),any(Object[].class));
+    }
+    @Test void sentSubmissionCannotBeChanged() {
+        result.release(Instant.now());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->service.save(1,2,3,4,request(1,BigDecimal.ONE,List.of(),false))).getStatusCode().value());
+    }
+    @Test void sentenceAnchorsAreDeterministicAndPreserveText() {
+        String original="A first sentence. A second sentence!";
+        var sentences=ReviewWorkspaceService.sentences("q",original);
+        assertEquals(List.of("q:1","q:2"),sentences.stream().map(Sentence::id).toList());
+        assertEquals(original,String.join("",sentences.stream().map(Sentence::text).toList()));
+    }
+}

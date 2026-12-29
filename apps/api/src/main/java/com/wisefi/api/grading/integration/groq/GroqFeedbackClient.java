@@ -30,6 +30,7 @@ public class GroqFeedbackClient {
 			Với bài viết, góp ý về mức độ đáp ứng đề, mạch lạc, ngữ pháp và từ vựng theo các lỗi quan sát được.
 			Không đổi kết quả các câu có đáp án, suy đoán danh tính hoặc chép lại bài làm.
 			Đưa tối đa 6 nhận xét ngắn, ưu tiên phần cần cải thiện.
+			Với nhận xét gắn câu cụ thể, trả reviewKey của bài viết và sentenceNumber (bắt đầu từ 1). Nếu nhận xét chung, trả cả hai là null.
 			Trong writingScores, chỉ chấm các câu có reviewKey. Trả đúng một điểm từ 0 đến 10 cho mỗi reviewKey.
 			Nếu writingCriteria có nội dung, với mỗi bài viết hãy chấm riêng từng tiêu chí từ 0 đến 10.
 			Trả điểm từng tiêu chí theo đúng thứ tự trong criterionScores. Không bỏ sót hoặc thêm tiêu chí.
@@ -40,10 +41,11 @@ public class GroqFeedbackClient {
 	private static final String SCHEMA = """
 			{"type":"object","additionalProperties":false,"required":["notes","writingScores"],"properties":{
 			  "notes":{"type":"array","minItems":1,"maxItems":6,"items":{
-			    "type":"object","additionalProperties":false,"required":["topicIndex","observation","recommendation"],
+			    "type":"object","additionalProperties":false,"required":["topicIndex","observation","recommendation","reviewKey","sentenceNumber"],
 			    "properties":{"topicIndex":{"type":"integer"},
 			      "observation":{"type":"string","maxLength":500,"description":"Nhận xét ngắn bằng tiếng Việt có dấu."},
-			      "recommendation":{"type":"string","maxLength":500,"description":"Một bài luyện cụ thể bằng tiếng Việt có dấu."}}
+			      "recommendation":{"type":"string","maxLength":500,"description":"Một bài luyện cụ thể bằng tiếng Việt có dấu."},
+			      "reviewKey":{"type":["string","null"]},"sentenceNumber":{"type":["integer","null"]}}
 			  }},
 			  "writingScores":{"type":"array","items":{
 			    "type":"object","additionalProperties":false,"required":["reviewKey","score","criterionScores"],
@@ -119,7 +121,12 @@ public class GroqFeedbackClient {
 					&& evidence.stream().anyMatch(topic -> topic.topicIndex() == index)
 					&& !observation.isBlank() && observation.length() <= 500
 					&& !recommendation.isBlank() && recommendation.length() <= 500 && seen.add(index)) {
-				feedback.add(new FeedbackNote(topics.get(index).label(), observation, recommendation));
+				String reviewKey = note.path("reviewKey").asString(null);
+				Integer sentenceNumber = note.path("sentenceNumber").isIntegralNumber() ? note.path("sentenceNumber").asInt() : null;
+				var sample = samples.stream().filter(s -> reviewKey != null && reviewKey.equals(s.reviewKey()) && topics.get(index).label().equals(s.topic())).findFirst().orElse(null);
+				boolean anchored = sample != null && sentenceNumber != null && sentenceNumber > 0
+						&& sentenceNumber <= com.wisefi.api.submission.service.ReviewWorkspaceService.sentences("sample",sample.answer()).size();
+				feedback.add(new FeedbackNote(topics.get(index).label(), observation, recommendation, anchored?reviewKey:null, anchored?sentenceNumber:null));
 			}
 		}
 		if (feedback.isEmpty() || feedback.size() > 6) {
@@ -132,16 +139,21 @@ public class GroqFeedbackClient {
 			}
 		}
 		var scores = new LinkedHashMap<String, BigDecimal>();
+		var components = new LinkedHashMap<String, List<BigDecimal>>();
 		for (JsonNode item : result.path("writingScores")) {
 			String key = item.path("reviewKey").asString("");
 			if (expectedKeys.remove(key)) {
 				var score = readWritingScore(item, writingCriteria.size());
 				if (score != null) {
 					scores.put(key, score);
+					var componentScores = new ArrayList<BigDecimal>();
+					if (writingCriteria.isEmpty()) componentScores.add(score);
+					else for (var criterion : item.path("criterionScores")) componentScores.add(criterion.decimalValue());
+					components.put(key, List.copyOf(componentScores));
 				}
 			}
 		}
-		return new FeedbackAnalysis(List.copyOf(feedback), Map.copyOf(scores));
+		return new FeedbackAnalysis(List.copyOf(feedback), Map.copyOf(scores), Map.copyOf(components));
 	}
 
 	private static BigDecimal readWritingScore(JsonNode item, int criterionCount) {
@@ -175,11 +187,18 @@ public class GroqFeedbackClient {
 	}
 
 	public record AnswerSample(String topic, String prompt, String answer, String expectedAnswer, String reviewKey) {
+		@com.fasterxml.jackson.annotation.JsonProperty("sentences")
+		public java.util.List<com.wisefi.api.submission.dto.response.ReviewWorkspace.Sentence> sentences() {
+			return reviewKey == null ? java.util.List.of() : com.wisefi.api.submission.service.ReviewWorkspaceService.sentences(reviewKey,answer);
+		}
 		public AnswerSample(String topic, String prompt, String answer, String expectedAnswer) {
 			this(topic, prompt, answer, expectedAnswer, null);
 		}
 	}
 
-	public record FeedbackAnalysis(List<FeedbackNote> notes, Map<String, BigDecimal> writingScores) {
+	public record FeedbackAnalysis(List<FeedbackNote> notes, Map<String, BigDecimal> writingScores, Map<String,List<BigDecimal>> criterionScores) {
+		public FeedbackAnalysis(List<FeedbackNote> notes, Map<String, BigDecimal> writingScores) {
+			this(notes,writingScores,Map.of());
+		}
 	}
 }

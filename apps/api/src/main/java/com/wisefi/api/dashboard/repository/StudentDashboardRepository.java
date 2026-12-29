@@ -105,7 +105,8 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 			left join AttemptResultEntity res on res.attemptId = att.id
 				and (a.mode <> 'exam' or res.reviewStatus = 'sent')
 			where c.archivedAt is null
-			  and (a.active = true or att.startedAt is not null)
+			  and a.active = true
+			  and v.approvedAt is not null
 			order by a.assignedAt desc, a.id desc
 			""")
 	List<StudentAssignmentRow> findAllAssignmentsForStudent(@Param("studentId") long studentId);
@@ -136,7 +137,8 @@ public interface StudentDashboardRepository extends JpaRepository<ClassroomEntit
 				and (a.mode <> 'exam' or res.reviewStatus = 'sent')
 			where a.classroomId = :classroomId
 				and c.archivedAt is null
-				and (a.active = true or att.startedAt is not null)
+				and a.active = true
+				and v.approvedAt is not null
 			order by a.assignedAt desc, a.id desc
 			""")
 	List<StudentAssignmentRow> findAssignmentsForStudentInClass(

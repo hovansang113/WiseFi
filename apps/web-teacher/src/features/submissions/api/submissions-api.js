@@ -3,6 +3,12 @@ import { teacherRequest } from '../../../app/api/teacher-request.js'
 const submissionPath = (classId, assignmentId) => `classes/${classId}/assignments/${assignmentId}/submissions`
 
 export const submissionsApi = {
+  getWorkspace: (classId, assignmentId, attemptId, signal) =>
+    teacherRequest(`${submissionPath(classId, assignmentId)}/${attemptId}/workspace`, { signal }),
+  saveWorkspace: (classId, assignmentId, attemptId, body) =>
+    teacherRequest(`${submissionPath(classId, assignmentId)}/${attemptId}/workspace`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
   getClassOverview: (classId, signal) =>
     teacherRequest(`classes/${classId}/submissions/overview`, { signal }),
   getAssignmentSubmissions: (classId, assignmentId, status = 'all', signal) =>

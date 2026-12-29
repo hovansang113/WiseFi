@@ -113,6 +113,14 @@ public class AttemptResultEntity {
 		this.aiDraftScore = draftScore;
 	}
 
+	public void recordRubricResults(String itemResults) { this.itemResults = itemResults; }
+
+	public void resetTeacherReview() {
+		this.teacherScore = null;
+		this.reviewedAt = null;
+		this.reviewStatus = "pending_review";
+	}
+
 	public void approve(BigDecimal score, Instant now) {
 		this.teacherScore = score;
 		this.reviewedAt = now;

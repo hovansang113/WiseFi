@@ -38,6 +38,9 @@ public class TeacherExamReviewService {
 	private final AutomaticResultView automaticResults;
 	private final ObjectMapper mapper;
 	private final NotificationService notifications;
+	private com.wisefi.api.submission.repository.ReviewWorkspaceRepository workspaces;
+	@org.springframework.beans.factory.annotation.Autowired
+	void setWorkspaces(com.wisefi.api.submission.repository.ReviewWorkspaceRepository workspaces) { this.workspaces = workspaces; }
 
 	public TeacherExamReviewService(TeacherSubmissionRepository submissions, AttemptRepository attempts,
 			AttemptResultRepository results, AssignmentRepository assignments, ExamVersionRepository versions,
@@ -82,8 +85,7 @@ public class TeacherExamReviewService {
 					options.path(expected).asString(expected), item == null ? null : item.status()));
 		}
 		if (items.isEmpty()) {
-			String writing = drafts.findByStudentIdAndAssignmentId(attempt.getStudentId(), assignmentId)
-					.map(draft -> draft.getContent()).orElse("");
+			String writing = answers.path("__writing").asString("");
 			items.add(new Answer(version.getInstructions(), writing, "", writing.isBlank() ? "blank" : "review"));
 		}
 		BigDecimal draftScore = result == null ? null : result.getAiDraftScore();
@@ -103,6 +105,8 @@ public class TeacherExamReviewService {
 		if (!"ready".equals(result.getGradingStatus()) || "sent".equals(result.getReviewStatus())) {
 			throw conflict("This submission cannot be approved in its current state.");
 		}
+		if (workspaces != null && workspaces.exists(attemptId)) throw conflict("Use the review workspace to approve this submission.");
+		if (workspaces != null) workspaces.auditLegacyScore(attemptId,teacherId,result.getTeacherScore(),score);
 		result.approve(score, Instant.now());
 	}
 

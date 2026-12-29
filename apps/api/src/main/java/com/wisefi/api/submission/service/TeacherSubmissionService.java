@@ -46,10 +46,13 @@ public class TeacherSubmissionService {
 
 	private static final int PREVIEW_LIMIT = 5;
 	private static final Set<String> VALID_FILTERS = Set.of(
-			STATUS_ALL, STATUS_AI_PROCESSING, STATUS_PENDING_REVIEW, STATUS_APPROVED, STATUS_SENT);
+			STATUS_ALL, STATUS_AI_PROCESSING, STATUS_PENDING_REVIEW, STATUS_APPROVED, STATUS_SENT, "flagged_for_review");
 
 	private final TeacherSubmissionRepository repository;
 	private final AutomaticResultView automaticResultView;
+	private com.wisefi.api.submission.repository.ReviewWorkspaceRepository workspaces;
+	@org.springframework.beans.factory.annotation.Autowired
+	void setWorkspaces(com.wisefi.api.submission.repository.ReviewWorkspaceRepository workspaces) { this.workspaces = workspaces; }
 
 	public TeacherSubmissionService(
 			TeacherSubmissionRepository repository,
@@ -126,7 +129,9 @@ public class TeacherSubmissionService {
 		var classroom = classroomOpt.get();
 		var assignment = assignmentOpt.get();
 		StatusCountsRow counts = repository.countSubmissionsByStatus(assignmentId);
-		List<SubmissionRow> rows = repository.findSubmissions(assignmentId, statusFilter, Pageable.unpaged());
+		var flagged = workspaces == null ? Set.<Long>of() : workspaces.flagged(assignmentId);
+		List<SubmissionRow> rows = repository.findSubmissions(assignmentId, "flagged_for_review".equals(statusFilter)?STATUS_PENDING_REVIEW:statusFilter, Pageable.unpaged());
+		if ("flagged_for_review".equals(statusFilter)) rows = rows.stream().filter(r -> flagged.contains(r.attemptId())).toList();
 		Map<Long, List<ProctorEventRow>> eventsByAttempt = loadEventsByAttempt(rows);
 
 		List<SubmissionItem> submissions = rows.stream()
@@ -156,7 +161,7 @@ public class TeacherSubmissionService {
 						assignment.assignedAt(),
 						totalCount,
 						Math.toIntExact(classroom.studentCount())),
-				new StatusCounts(totalCount, aiProcessingCount, pendingReviewCount, approvedCount, sentCount),
+				new StatusCounts(totalCount, aiProcessingCount, pendingReviewCount, approvedCount, sentCount, flagged.size()),
 				canReleaseResults,
 				allSent,
 				submissions));
@@ -204,7 +209,7 @@ public class TeacherSubmissionService {
 				row.reviewStatus(),
 				scaleScore(row.aiDraftScore()),
 				resolveTeacherScore(row),
-				buildProctorAlert(row, events));
+				buildProctorAlert(row, events).withCount((int) events.stream().filter(e -> ReviewWorkspaceService.isAlert(e.eventType())).count()));
 	}
 
 	static ProctorAlert buildProctorAlert(SubmissionRow row, List<ProctorEventRow> events) {

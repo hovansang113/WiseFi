@@ -7,6 +7,9 @@ import java.util.List;
 import com.wisefi.api.attempt.entity.AttemptEntity;
 import com.wisefi.api.attempt.repository.AttemptRepository;
 import com.wisefi.api.grading.service.AutomaticGradingService;
+import com.wisefi.api.writing.repository.WritingDraftRepository;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -27,18 +30,31 @@ public class AttemptFinalizationService {
 	private final AttemptRepository attempts;
 	private final AutomaticGradingService grading;
 	private final TransactionTemplate transactions;
+	private final WritingDraftRepository drafts;
+	private final ObjectMapper mapper;
 	private final Clock clock = Clock.systemUTC();
 
 	public AttemptFinalizationService(AttemptRepository attempts, AutomaticGradingService grading,
-			TransactionTemplate transactions) {
+			TransactionTemplate transactions, WritingDraftRepository drafts, ObjectMapper mapper) {
 		this.attempts = attempts;
 		this.grading = grading;
 		this.transactions = transactions;
+		this.drafts = drafts;
+		this.mapper = mapper;
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public AttemptEntity finalizeLockedAttempt(AttemptEntity attempt, String status, Instant cutoff,
 			Integer remainingSeconds) {
+		if (!attempt.isFinalized()) {
+			// Capture the server-saved writing in the same transaction as finalization.
+			// Later reads must not use a mutable draft as the submitted original.
+			ObjectNode answers = (ObjectNode) mapper.readTree(attempt.getAnswers());
+			String writing = drafts.findByStudentIdAndAssignmentId(attempt.getStudentId(), attempt.getAssignmentId())
+					.map(draft -> draft.getContent()).orElse("");
+			answers.put("__writing", writing);
+			attempt.saveProgress(mapper.writeValueAsString(answers), remainingSeconds);
+		}
 		attempt.finalizeAttempt(status, cutoff, remainingSeconds);
 		attempts.saveAndFlush(attempt);
 		grading.gradeFinalizedAttempt(attempt);

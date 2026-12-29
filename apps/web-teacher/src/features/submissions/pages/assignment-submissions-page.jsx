@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { submissionsApi } from '../api/submissions-api.js'
 import { ExamReviewPanel } from '../components/exam-review-panel.jsx'
+import { ExportScoresModal } from '../../progress/components/export-scores-modal.jsx'
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'Tất cả', countKey: 'all' },
   { id: 'ai_processing', label: 'Đang xử lý AI', countKey: 'aiProcessing' },
   { id: 'pending_review', label: 'Chờ duyệt', countKey: 'pendingReview' },
+  { id: 'flagged_for_review', label: 'Cần xem lại', countKey: 'flaggedForReview' },
   { id: 'approved', label: 'Đã duyệt', countKey: 'approved' },
   { id: 'sent', label: 'Đã gửi', countKey: 'sent' },
 ]
@@ -57,6 +59,7 @@ function SubmissionsSkeleton() {
 }
 
 export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAssignmentLoaded }) {
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const rawStatus = searchParams.get('status') || 'all'
   const activeStatus = VALID_FILTER_IDS.has(rawStatus) ? rawStatus : 'all'
@@ -65,9 +68,9 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [reloadTick, setReloadTick] = useState(0)
-  const [openAttemptId, setOpenAttemptId] = useState(null)
   const [publishing, setPublishing] = useState(false)
   const [publishError, setPublishError] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   function refreshSubmissions() {
     setReloadTick((value) => value + 1)
@@ -209,9 +212,18 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
           <h1 className="text-[16px] font-bold text-[var(--color-text-primary)]">
             {assignment.title}
           </h1>
-          <WiseFiBadge tone="green">
-            Đã nộp {assignment.submittedCount}/{assignment.studentCount}
-          </WiseFiBadge>
+          <div className="flex flex-wrap items-center gap-2">
+            <WiseFiBadge tone="green">
+              Đã nộp {assignment.submittedCount}/{assignment.studentCount}
+            </WiseFiBadge>
+            <WiseFiButton
+              variant="outline"
+              className="px-3.5 py-1.5 text-[13px]"
+              onClick={() => setExportOpen(true)}
+            >
+              Xuất bảng điểm
+            </WiseFiButton>
+          </div>
         </div>
 
         <div className="hidden grid-cols-[minmax(200px,1.4fr)_130px_130px_170px_170px] items-center gap-3 rounded-[10px] bg-[#f8fafc] px-[14px] py-[10px] text-[11px] font-bold text-[var(--color-text-muted)] md:grid">
@@ -236,7 +248,6 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
               const statusBadge = REVIEW_BADGE_MAP[item.reviewStatus] || REVIEW_BADGE_MAP.ai_processing
               const proctorTone = PROCTOR_TONE_MAP[item.proctorAlert?.level] || 'green'
               const isPendingReview = item.reviewStatus === 'pending_review'
-              const expanded = openAttemptId === item.attemptId
               return (
                 <article
                   key={item.attemptId}
@@ -261,27 +272,30 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
 
                   <div>
                     <WiseFiBadge tone={proctorTone}>
-                      {item.proctorAlert?.label || 'Bình thường'}
+                      {item.proctorAlert?.count > 0 ? `${item.proctorAlert.count} cảnh báo · ${item.proctorAlert.label}` : item.proctorAlert?.label || 'Bình thường'}
                     </WiseFiBadge>
                   </div>
 
                   <div className="flex md:justify-end">
                     <WiseFiButton
                       variant={isPendingReview ? 'primary' : 'soft'}
-                      aria-expanded={expanded}
-                      onClick={() => setOpenAttemptId(expanded ? null : item.attemptId)}
+                      onClick={() => navigate(`/classes/${classId}/assignments/${assignmentId}/submissions/${item.attemptId}/review`)}
                     >
-                      {expanded ? 'Thu gọn' : isPendingReview ? 'Chấm & Duyệt AI →' : 'Xem bài nộp →'}
+                      {isPendingReview ? 'Chấm & Duyệt AI →' : 'Xem bài nộp →'}
                     </WiseFiButton>
                   </div>
-                  {expanded && <ExamReviewPanel classId={classId} assignmentId={assignmentId} attemptId={item.attemptId}
-                    isExam={assignment.mode === 'exam'} onChanged={refreshSubmissions} />}
                 </article>
               )
             })}
           </div>
         )}
       </section>
+      <ExportScoresModal
+        open={exportOpen}
+        classId={classId}
+        assignmentId={assignmentId}
+        onClose={() => setExportOpen(false)}
+      />
     </div>
   )
 }

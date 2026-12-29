@@ -4,6 +4,7 @@ import { WiseFiBadge, WiseFiButton } from '../components/wisefi-primitives.jsx'
 import { SubmissionsOverviewTab } from '../../submissions/components/submissions-overview-tab.jsx'
 import { AssignmentResults } from '../../submissions/components/assignment-results.jsx'
 import { ClassProgressTab } from '../../progress/components/class-progress-tab.jsx'
+import { ExportScoresModal } from '../../progress/components/export-scores-modal.jsx'
 
 const CLASS_TABS = [
   { id: 'assignments', label: 'Bài thi & Bài tập' },
@@ -80,6 +81,8 @@ export function ClassDetailPage({
   onManageAssignment,
 }) {
   const [assignmentId, setAssignmentId] = useState(null)
+  const [progressAssignmentId, setProgressAssignmentId] = useState(null)
+  const [exportOpen, setExportOpen] = useState(false)
   const [qrCodeDataUri, setQrCodeDataUri] = useState(null)
   const [qrLoading, setQrLoading] = useState(false)
   const [qrError, setQrError] = useState(false)
@@ -216,12 +219,10 @@ export function ClassDetailPage({
         {activeTab === 'progress' ? (
           <WiseFiButton
             variant="primary"
-            aria-disabled="true"
-            title="Tính năng thuộc US-19: Xuất bảng điểm & Báo cáo"
-            className="shrink-0 cursor-not-allowed self-start sm:self-auto"
-            onClick={(event) => event.preventDefault()}
+            className="shrink-0 self-start sm:self-auto"
+            onClick={() => setExportOpen(true)}
           >
-            ⬇ Xuất bảng điểm (CSV / PDF)
+            Xuất bảng điểm (CSV / PDF)
           </WiseFiButton>
         ) : (
           <WiseFiButton variant="primary" className="shrink-0 self-start sm:self-auto"
@@ -275,7 +276,10 @@ export function ClassDetailPage({
           onOpenAssignmentSubmissions={onOpenAssignmentSubmissions}
         />
       ) : activeTab === 'progress' ? (
-        <ClassProgressTab classId={classroom.id} />
+        <ClassProgressTab
+          classId={classroom.id}
+          onSelectedAssignmentChange={setProgressAssignmentId}
+        />
       ) : activeTab === 'info' ? (
         <div className="flex flex-col gap-4">
           <section className="grid gap-4 rounded-[14px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:grid-cols-[minmax(0,1fr)_190px]">
@@ -451,6 +455,14 @@ export function ClassDetailPage({
           </section>
         </div>
       )}
+
+      <ExportScoresModal
+        open={exportOpen}
+        classId={classroom.id}
+        classCode={classroom.displayCode}
+        assignmentId={progressAssignmentId}
+        onClose={() => setExportOpen(false)}
+      />
     </div>
   )
 }

@@ -178,11 +178,11 @@ class NotificationFlowIntegrationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.unreadCount").value(3))
 				.andExpect(jsonPath("$.items[?(@.type == 'CLASS_JOINED')].message")
-						.value("You have joined Tiếng Anh 10"))
+						.value("Bạn đã tham gia lớp Tiếng Anh 10"))
 				.andExpect(jsonPath("$.items[?(@.type == 'CLASS_JOINED')].targetUrl")
 						.value("/classes/" + classroomId))
 				.andExpect(jsonPath("$.items[?(@.type == 'ASSIGNMENT_CREATED')].message")
-						.value("You have a new assignment from Đinh Thị Mừng"))
+						.value("Bạn có bài tập mới từ Đinh Thị Mừng"))
 				.andExpect(jsonPath("$.items[?(@.type == 'DEADLINE_REMINDER')]").isNotEmpty());
 
 		// AC4 & AC6: Teacher sees AI_GRADING_READY ("1 submissions are ready for review") and 2 STUDENT_JOINED_CLASS notices
@@ -193,7 +193,7 @@ class NotificationFlowIntegrationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.unreadCount").value(3))
 				.andExpect(jsonPath("$.items[?(@.type == 'AI_GRADING_READY')].message")
-						.value("1 submissions are ready for review"))
+						.value("1 bài nộp đã sẵn sàng để duyệt"))
 				.andExpect(jsonPath("$.items[?(@.type == 'AI_GRADING_READY')].targetUrl")
 						.value(expectedTeacherReviewUrl))
 				.andExpect(jsonPath("$.items[?(@.type == 'STUDENT_JOINED_CLASS')]").isArray())
@@ -216,9 +216,9 @@ class NotificationFlowIntegrationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.unreadCount").value(3))
 				.andExpect(jsonPath("$.items[?(@.type == 'CLASS_JOINED')].message")
-						.value("You have joined Tiếng Anh 10"))
+						.value("Bạn đã tham gia lớp Tiếng Anh 10"))
 				.andExpect(jsonPath("$.items[?(@.type == 'RESULTS_READY')].message")
-						.value("Results for Unit 4 Final Exam are ready"))
+						.value("Kết quả bài Unit 4 Final Exam đã sẵn sàng"))
 				.andExpect(jsonPath("$.items[?(@.type == 'RESULTS_READY')].targetUrl")
 						.value("/assignments/" + assignmentId + "/results"))
 				.andReturn().getResponse().getContentAsString();

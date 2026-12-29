@@ -45,6 +45,9 @@ public class StudentSubmissionService {
 	private final AttemptFinalizationService finalizationService;
 	private final AutomaticResultView automaticResultView;
 	private final AttemptResultRepository attemptResultRepository;
+	private com.wisefi.api.submission.repository.ReviewWorkspaceRepository workspaces;
+	@Autowired
+	void setWorkspaces(com.wisefi.api.submission.repository.ReviewWorkspaceRepository workspaces) { this.workspaces = workspaces; }
 
 	public StudentSubmissionService(
 			StudentSubmissionRepository repository,
@@ -286,10 +289,11 @@ public class StudentSubmissionService {
 		BigDecimal publishedScore = officialScore == null ? null : officialScore.setScale(1, RoundingMode.HALF_UP);
 		boolean feedbackWasReviewed = row.reviewedAt() == null
 				|| row.analyzedAt() != null && !row.analyzedAt().isAfter(row.reviewedAt());
+		var reviewedFeedback = workspaces == null ? null : workspaces.publishedFeedback(row.attemptId());
 		var publishedDetails = automatic == null ? null : new AutomaticResult(null, automatic.correctCount(),
 				automatic.incorrectCount(), automatic.blankCount(), automatic.gradedAt(), automatic.details(),
 				feedbackWasReviewed ? automatic.analysisStatus() : "unavailable",
-				feedbackWasReviewed ? automatic.feedback() : List.of());
+				reviewedFeedback != null ? reviewedFeedback : feedbackWasReviewed ? automatic.feedback() : List.of());
 
 		return new StudentSubmissionStatusResponse(
 				row.assignmentId(),
