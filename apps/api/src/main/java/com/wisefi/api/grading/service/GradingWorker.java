@@ -1,6 +1,7 @@
 package com.wisefi.api.grading.service;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,8 +9,10 @@ import java.util.Map;
 import com.wisefi.api.attempt.repository.AttemptResultRepository;
 import com.wisefi.api.grading.integration.groq.GroqFeedbackClient;
 import com.wisefi.api.grading.integration.groq.GroqFeedbackClient.FeedbackAnalysis;
+import com.wisefi.api.notification.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -23,14 +26,22 @@ public class GradingWorker {
 	private final AutomaticGradingService grades;
 	private final FeedbackWorkService feedback;
 	private final GroqFeedbackClient client;
+	private final NotificationService notifications;
 	private final Map<Long, Retry> retries = new HashMap<>();
 
 	public GradingWorker(AttemptResultRepository results, AutomaticGradingService grades,
 			FeedbackWorkService feedback, GroqFeedbackClient client) {
+		this(results, grades, feedback, client, null);
+	}
+
+	@Autowired
+	public GradingWorker(AttemptResultRepository results, AutomaticGradingService grades,
+			FeedbackWorkService feedback, GroqFeedbackClient client, NotificationService notifications) {
 		this.results = results;
 		this.grades = grades;
 		this.feedback = feedback;
 		this.client = client;
+		this.notifications = notifications;
 	}
 
 	@Scheduled(initialDelayString = "${wisefi.grading.poll-ms:5000}", fixedDelayString = "${wisefi.grading.poll-ms:5000}")
@@ -47,6 +58,7 @@ public class GradingWorker {
 			return;
 		}
 		Instant now = Instant.now();
+		List<Long> completedBatchIds = new ArrayList<>();
 		for (long attemptId : results.findQueuedAnalysis(PageRequest.of(0, 20)).stream()
 				.filter(id -> !retries.containsKey(id) || !retries.get(id).after().isAfter(now))
 				.limit(3).toList()) {
@@ -55,6 +67,9 @@ public class GradingWorker {
 				if (input != null) {
 					feedback.complete(attemptId, client.analyzeForReview(input.topics(), input.samples(), input.writingCriteria()),
 							input.draftScore());
+					if (input.draftScore() != null) {
+						completedBatchIds.add(attemptId);
+					}
 				}
 				retries.remove(attemptId);
 			} catch (RuntimeException failure) {
@@ -67,6 +82,9 @@ public class GradingWorker {
 					feedback.complete(attemptId, new FeedbackAnalysis(List.of(), Map.of()), null);
 				}
 			}
+		}
+		if (!completedBatchIds.isEmpty() && notifications != null) {
+			notifications.notifyAiGradingReadyForCompletedAttempts(completedBatchIds);
 		}
 	}
 

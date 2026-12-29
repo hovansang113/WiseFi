@@ -11,9 +11,11 @@ import {
   useSearchParams,
 } from 'react-router'
 import { AuthProvider, LoginPage, SessionExpiredModal, useAuth } from '@wisefi/auth'
+import { NotificationsProvider } from '@wisefi/ui/hooks/use-notifications-feed'
 import { portal } from '../features/auth/portal.js'
 import { RegisterPage } from '../features/auth/register-page.jsx'
 import { studentClassroomApi } from '../features/dashboard/api/student-classroom-api.js'
+import { studentNotificationFetcher } from '../features/dashboard/api/student-notifications-fetcher.js'
 import { JoinClassPanel } from '../features/dashboard/components/join-class-panel.jsx'
 import { StudentShell } from '../features/dashboard/components/student-shell.jsx'
 import { WiseFiButton } from '../features/dashboard/components/wisefi-primitives.jsx'
@@ -710,7 +712,12 @@ function StudentWorkspace() {
   const showModal = joinModalOpen && (classes.length > 0 || !loading)
 
   return (
-    <>
+    <NotificationsProvider
+      enabled={isSignedIn}
+      storageTokenKey="wisefi.auth.student"
+      fetcher={studentNotificationFetcher}
+      onUnauthorized={handleUnauthorized}
+    >
       <Routes>
         <Route
           path="/dashboard"
@@ -827,7 +834,7 @@ function StudentWorkspace() {
         open={sessionExpiredModalOpen}
         onRelogin={handleReloginAfterPasswordChange}
       />
-    </>
+    </NotificationsProvider>
   )
 }
 

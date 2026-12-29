@@ -19,7 +19,9 @@ import com.wisefi.api.exam.repository.ExamVersionRepository;
 import com.wisefi.api.grading.dto.AutomaticResult.Breakdown;
 import com.wisefi.api.grading.dto.AutomaticResult.ItemResult;
 import com.wisefi.api.grading.dto.AutomaticResult.ScoreDetails;
+import com.wisefi.api.notification.service.NotificationService;
 import com.wisefi.api.writing.repository.WritingDraftRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,16 +41,25 @@ public class AutomaticGradingService {
 	private final ExamVersionRepository versions;
 	private final WritingDraftRepository drafts;
 	private final ObjectMapper mapper;
+	private final NotificationService notifications;
 
 	public AutomaticGradingService(AttemptRepository attempts, AttemptResultRepository results,
 			AssignmentRepository assignments, ExamVersionRepository versions, WritingDraftRepository drafts,
 			ObjectMapper mapper) {
+		this(attempts, results, assignments, versions, drafts, mapper, null);
+	}
+
+	@Autowired
+	public AutomaticGradingService(AttemptRepository attempts, AttemptResultRepository results,
+			AssignmentRepository assignments, ExamVersionRepository versions, WritingDraftRepository drafts,
+			ObjectMapper mapper, NotificationService notifications) {
 		this.attempts = attempts;
 		this.results = results;
 		this.assignments = assignments;
 		this.versions = versions;
 		this.drafts = drafts;
 		this.mapper = mapper;
+		this.notifications = notifications;
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -120,6 +131,9 @@ public class AutomaticGradingService {
 			result.release(now);
 		}
 		results.save(result);
+		if ("exam".equals(assignment.getMode()) && totals.review == 0 && notifications != null) {
+			notifications.notifyAiGradingReadyForCompletedAttempts(List.of(attempt.getId()));
+		}
 	}
 
 	static BigDecimal questionPoints(JsonNode question) {

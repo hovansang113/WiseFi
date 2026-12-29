@@ -9,8 +9,10 @@ import com.wisefi.api.class_management.entity.ClassroomMemberEntity;
 import com.wisefi.api.class_management.entity.ClassroomMemberId;
 import com.wisefi.api.class_management.repository.ClassroomMemberRepository;
 import com.wisefi.api.class_management.repository.ClassroomRepository;
+import com.wisefi.api.notification.service.NotificationService;
 import com.wisefi.api.user.entity.UserEntity;
 import com.wisefi.api.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,6 +29,7 @@ public class ClassroomJoinService {
 	private final UserRepository users;
 	private final JoinCodeCipher joinCodeCipher;
 	private final TransactionTemplate requiresNewReadOnly;
+	private final NotificationService notifications;
 
 	public ClassroomJoinService(
 			ClassroomRepository classrooms,
@@ -34,6 +37,17 @@ public class ClassroomJoinService {
 			UserRepository users,
 			JoinCodeCipher joinCodeCipher,
 			PlatformTransactionManager transactionManager) {
+		this(classrooms, members, users, joinCodeCipher, transactionManager, null);
+	}
+
+	@Autowired
+	public ClassroomJoinService(
+			ClassroomRepository classrooms,
+			ClassroomMemberRepository members,
+			UserRepository users,
+			JoinCodeCipher joinCodeCipher,
+			PlatformTransactionManager transactionManager,
+			NotificationService notifications) {
 		this.classrooms = classrooms;
 		this.members = members;
 		this.users = users;
@@ -41,6 +55,7 @@ public class ClassroomJoinService {
 		this.requiresNewReadOnly = new TransactionTemplate(transactionManager);
 		this.requiresNewReadOnly.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.requiresNewReadOnly.setReadOnly(true);
+		this.notifications = notifications;
 	}
 
 	@Transactional
@@ -107,11 +122,25 @@ public class ClassroomJoinService {
 		String teacherName = users.findById(classroom.getTeacherId())
 				.map(UserEntity::getFullName)
 				.orElse("Giáo viên");
+		String displayCode = extractDisplayCode(classroom.getName(), classroom.getId());
+		String displayName = extractDisplayName(classroom.getName());
+
+		if (notifications != null) {
+			notifications.notifyClassJoined(
+					student.getId(),
+					student.getFullName(),
+					classroom.getTeacherId(),
+					teacherName,
+					classroom.getId(),
+					displayCode,
+					displayName
+			);
+		}
 
 		return new JoinedClassroomResponse(
 				classroom.getId(),
-				extractDisplayCode(classroom.getName(), classroom.getId()),
-				extractDisplayName(classroom.getName()),
+				displayCode,
+				displayName,
 				teacherName
 		);
 	}

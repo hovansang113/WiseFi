@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { NotificationBellPopover } from '@wisefi/ui/components/notification-bell-popover'
+import { useNotifications } from '@wisefi/ui/hooks/use-notifications-feed'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiLogo } from './wisefi-primitives.jsx'
 import iconDashboard from '../assets/icon-dashboard.svg'
@@ -10,7 +12,6 @@ import iconRubrics from '../assets/icon-rubrics.svg'
 import iconReports from '../assets/icon-reports.svg'
 import iconLogout from '../assets/icon-logout.svg'
 import iconChevronDown from '../assets/icon-chevron-down.svg'
-import iconBell from '../assets/icon-bell.svg'
 
 const NAV_TEACHING = [
   { id: 'dashboard', label: 'Lớp học', icon: iconDashboard },
@@ -40,6 +41,7 @@ export function TeacherShell({
   children,
 }) {
   const navigate = useNavigate()
+  const notifications = useNotifications()
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const switcherRef = useRef(null)
@@ -267,16 +269,12 @@ export function TeacherShell({
               )}
             </div>
 
-            <button
-              type="button"
-              className="flex cursor-pointer items-center gap-[5px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-[10px] py-[6px] transition-colors hover:bg-[#f8fafc]"
-              aria-label="Thông báo"
-            >
-              <img src={iconBell} alt="" className="size-[15px] shrink-0" width={15} height={15} />
-              <span className="rounded-full bg-[var(--color-bg-danger-soft)] px-[5px] py-px text-[11px] font-semibold leading-tight text-[#b91c1c]">
-                {pendingReviewCount > 0 ? Math.min(pendingReviewCount, 99) : 0}
-              </span>
-            </button>
+            {notifications && (
+              <NotificationBellPopover
+                notifications={notifications}
+                onNavigateTarget={(targetUrl) => navigate(targetUrl)}
+              />
+            )}
 
             <button
               type="button"
