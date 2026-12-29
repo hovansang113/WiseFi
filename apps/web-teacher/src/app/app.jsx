@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
 import { AuthProvider, LoginPage, SessionExpiredModal, useAuth } from '@wisefi/auth'
+import { apiFetch } from '@wisefi/auth/api-fetch'
+import { NotificationsProvider } from '@wisefi/ui/hooks/use-notifications-feed'
 import { dashboardApi } from '../features/dashboard/api/dashboard-api.js'
 import { CreateClassModal } from '../features/dashboard/components/create-class-modal.jsx'
 import { TeacherShell } from '../features/dashboard/components/teacher-shell.jsx'
@@ -627,7 +629,12 @@ function TeacherWorkspace() {
   }
 
   return (
-    <>
+    <NotificationsProvider
+      enabled={isSignedIn}
+      storageTokenKey="wisefi.auth.teacher"
+      fetcher={apiFetch}
+      onUnauthorized={handleUnauthorized}
+    >
       <Routes>
         <Route
           path="/dashboard"
@@ -733,7 +740,7 @@ function TeacherWorkspace() {
         open={sessionExpiredModalOpen}
         onRelogin={handleReloginAfterPasswordChange}
       />
-    </>
+    </NotificationsProvider>
   )
 }
 

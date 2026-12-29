@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { useNotifications } from '@wisefi/ui/hooks/use-notifications-feed'
+import { NOTIFICATION_TYPES } from '@wisefi/ui/lib/notification-presenter'
 import { cn } from '@wisefi/ui/lib/utils'
 import { AssignmentList } from '../components/assignment-list.jsx'
 import { JoinClassPanel } from '../components/join-class-panel.jsx'
@@ -19,6 +22,15 @@ export function StudentDashboardPage({
   onOpenJoinModal,
 }) {
   const [selectedClassId, setSelectedClassId] = useState('all')
+  const navigate = useNavigate()
+  const notifications = useNotifications()
+  const latestNewAssignmentNotice = useMemo(
+    () =>
+      (notifications?.items || []).find(
+        (item) => !item.isRead && item.type === NOTIFICATION_TYPES.ASSIGNMENT_CREATED,
+      ) || null,
+    [notifications?.items],
+  )
 
   useEffect(() => {
     if (selectedClassId === 'all') return
@@ -80,6 +92,41 @@ export function StudentDashboardPage({
           </WiseFiButton>
         )}
       </div>
+
+      {!loading && latestNewAssignmentNotice && (
+        <section
+          role="status"
+          className="flex flex-col justify-between gap-3 rounded-[14px] border border-[var(--color-border-teacher)] bg-[var(--color-bg-teacher-soft)] px-4 py-3 text-[13px] text-[var(--color-text-teacher)] sm:flex-row sm:items-center"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-semibold">{latestNewAssignmentNotice.message}</p>
+            {latestNewAssignmentNotice.metadata?.assignmentName && (
+              <p className="truncate text-[12px] text-[var(--color-text-secondary)]">
+                {[
+                  latestNewAssignmentNotice.metadata.classroomCode,
+                  latestNewAssignmentNotice.metadata.assignmentName,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void notifications?.markNotificationRead?.(latestNewAssignmentNotice.id)
+                if (latestNewAssignmentNotice.targetUrl) {
+                  navigate(latestNewAssignmentNotice.targetUrl)
+                }
+              }}
+              className="cursor-pointer rounded-[9px] bg-[var(--color-action-teacher)] px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[var(--color-action-teacher-hover)]"
+            >
+              Xem bài mới →
+            </button>
+          </div>
+        </section>
+      )}
 
       {!loading && classes.length > 0 && recentJoinedClass && (
         <section

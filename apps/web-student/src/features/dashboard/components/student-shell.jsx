@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { NotificationBellPopover } from '@wisefi/ui/components/notification-bell-popover'
+import { useNotifications } from '@wisefi/ui/hooks/use-notifications-feed'
 import { cn } from '@wisefi/ui/lib/utils'
 import { WiseFiBadge, WiseFiLogo } from './wisefi-primitives.jsx'
 import classesIcon from '../assets/icon-classes.svg'
@@ -31,6 +34,8 @@ export function StudentShell({
   children,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const navigate = useNavigate()
+  const notifications = useNotifications()
 
   const initials = student?.initials || 'HS'
   const studentName = student?.fullName || 'Học sinh'
@@ -150,20 +155,29 @@ export function StudentShell({
             <div className="flex min-w-0 items-center gap-2 truncate text-[13px]">{breadcrumb}</div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onOpenProfile?.()}
-            className="flex shrink-0 cursor-pointer items-center gap-[10px] rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] py-1 pl-[6px] pr-[10px] transition-colors hover:bg-[var(--color-bg-subtle)]"
-            aria-label="Mở hồ sơ học sinh"
-          >
-            <span className="flex size-7 items-center justify-center rounded-full bg-[#dbeafe] text-[11px] font-bold text-[var(--color-text-teacher)]">
-              {initials}
-            </span>
-            <span className="hidden max-w-[140px] truncate text-[13px] font-semibold text-[var(--color-text-primary)] sm:inline">
-              {studentName}
-            </span>
-            <WiseFiBadge tone="blue">Học sinh</WiseFiBadge>
-          </button>
+          <div className="flex shrink-0 items-center gap-2.5">
+            {notifications && (
+              <NotificationBellPopover
+                notifications={notifications}
+                onNavigateTarget={(targetUrl) => navigate(targetUrl)}
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => onOpenProfile?.()}
+              className="flex shrink-0 cursor-pointer items-center gap-[10px] rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] py-1 pl-[6px] pr-[10px] transition-colors hover:bg-[var(--color-bg-subtle)]"
+              aria-label="Mở hồ sơ học sinh"
+            >
+              <span className="flex size-7 items-center justify-center rounded-full bg-[#dbeafe] text-[11px] font-bold text-[var(--color-text-teacher)]">
+                {initials}
+              </span>
+              <span className="hidden max-w-[140px] truncate text-[13px] font-semibold text-[var(--color-text-primary)] sm:inline">
+                {studentName}
+              </span>
+              <WiseFiBadge tone="blue">Học sinh</WiseFiBadge>
+            </button>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-5 sm:px-6">{children}</main>
