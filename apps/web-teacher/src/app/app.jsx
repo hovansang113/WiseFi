@@ -202,9 +202,10 @@ function TeacherClassDetailRoute({
         onRetry={() => setDetailReloadTick((tick) => tick + 1)}
         onGenerateQr={async () => (await dashboardApi.getClassInviteQr(classId)).qrCodeDataUri}
         onOpenExam={() => navigate(`/exams?classId=${classId}`)}
-        onOpenAssignmentSubmissions={(assignmentId) =>
-          navigate(`/classes/${classId}/assignments/${assignmentId}/submissions`)
-        }
+        onOpenAssignmentSubmissions={(assignmentId, options) => {
+          const query = options?.status ? `?status=${encodeURIComponent(options.status)}` : ''
+          navigate(`/classes/${classId}/assignments/${assignmentId}/submissions${query}`)
+        }}
         onReviewMonitoring={(assignment) => navigate(
           `/classes/${classId}/assignments/${assignment.id}/monitoring`,
         )}
