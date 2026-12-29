@@ -9,6 +9,8 @@ export const NOTIFICATION_TYPES = {
   RESULTS_READY: 'RESULTS_READY',
   DEADLINE_REMINDER: 'DEADLINE_REMINDER',
   AI_GRADING_READY: 'AI_GRADING_READY',
+  CLASS_JOINED: 'CLASS_JOINED',
+  STUDENT_JOINED_CLASS: 'STUDENT_JOINED_CLASS',
 }
 
 export function formatUnreadBadgeCount(unreadCount) {
@@ -96,6 +98,16 @@ export function extractActorInitials(item) {
   }
   if (type === NOTIFICATION_TYPES.DEADLINE_REMINDER) {
     return '24H'
+  }
+  if (type === NOTIFICATION_TYPES.STUDENT_JOINED_CLASS) {
+    return 'HS'
+  }
+  if (type === NOTIFICATION_TYPES.CLASS_JOINED) {
+    const code = item?.metadata?.classroomCode || ''
+    if (code.length >= 2) {
+      return code.slice(0, 2).toUpperCase()
+    }
+    return 'LH'
   }
   return 'WF'
 }

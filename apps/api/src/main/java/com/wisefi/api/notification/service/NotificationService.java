@@ -302,6 +302,71 @@ public class NotificationService {
 		));
 	}
 
+	/**
+	 * AC6: Student joins a class successfully ->
+	 * - Student receives: "You have joined [Class Name]" -> /classes/{classId}
+	 * - Teacher receives: "[Student Name] has joined [Class Name]" -> /classes/{classId}/students
+	 */
+	@Transactional
+	public void notifyClassJoined(
+			long studentId,
+			String studentName,
+			long teacherId,
+			String teacherName,
+			long classroomId,
+			String classroomCode,
+			String classroomName) {
+		Instant now = Instant.now(clock);
+		String resolvedClassName = classroomName == null || classroomName.isBlank()
+				? (classroomCode == null || classroomCode.isBlank() ? "CLS-" + classroomId : classroomCode)
+				: classroomName.trim();
+		String resolvedStudentName = studentName == null || studentName.isBlank()
+				? "Học sinh"
+				: studentName.trim();
+		String resolvedTeacherName = teacherName == null || teacherName.isBlank()
+				? "Giáo viên"
+				: teacherName.trim();
+
+		NotificationMetadata metadata = new NotificationMetadata(
+				resolvedTeacherName,
+				null,
+				null,
+				null,
+				null,
+				classroomId,
+				classroomCode,
+				null
+		);
+
+		String studentDedupeKey = NotificationType.CLASS_JOINED.name()
+				+ ":" + studentId + ":" + classroomId;
+		saveDeduplicated(
+				studentId,
+				"student",
+				NotificationType.CLASS_JOINED,
+				"Tham gia lớp học thành công",
+				"You have joined " + resolvedClassName,
+				metadata,
+				"/classes/" + classroomId,
+				studentDedupeKey,
+				now
+		);
+
+		String teacherDedupeKey = NotificationType.STUDENT_JOINED_CLASS.name()
+				+ ":" + teacherId + ":" + classroomId + ":" + studentId;
+		saveDeduplicated(
+				teacherId,
+				"teacher",
+				NotificationType.STUDENT_JOINED_CLASS,
+				"Học sinh mới tham gia lớp",
+				resolvedStudentName + " has joined " + resolvedClassName,
+				metadata,
+				"/classes/" + classroomId + "/students",
+				teacherDedupeKey,
+				now
+		);
+	}
+
 	@Transactional
 	public boolean createDeduplicatedNotification(
 			long recipientId,

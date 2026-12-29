@@ -62,6 +62,20 @@ function EventTypeBadge({ type }) {
           </svg>
         </span>
       )
+    case NOTIFICATION_TYPES.CLASS_JOINED:
+    case NOTIFICATION_TYPES.STUDENT_JOINED_CLASS:
+      return (
+        <span
+          className="absolute -bottom-0.5 -right-0.5 flex size-[22px] items-center justify-center rounded-full bg-[#0891b2] text-white ring-2 ring-[var(--color-bg-surface)] dark:ring-[#242526]"
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-[1.9]">
+            <circle cx="6.2" cy="5.5" r="2.2" />
+            <path d="M2.5 13c.4-2.1 1.9-3.3 3.7-3.3s3.3 1.2 3.7 3.3" strokeLinecap="round" />
+            <path d="M12.2 6.2v4M10.2 8.2h4" strokeLinecap="round" />
+          </svg>
+        </span>
+      )
     case NOTIFICATION_TYPES.ASSIGNMENT_CREATED:
     default:
       return (
@@ -91,7 +105,10 @@ function AvatarTone({ item }) {
         ? 'bg-gradient-to-br from-[#fef3c7] to-[#fde68a] text-[#92400e]'
         : item?.type === NOTIFICATION_TYPES.AI_GRADING_READY
           ? 'bg-gradient-to-br from-[#ede9fe] to-[#ddd6fe] text-[#5b21b6]'
-          : 'bg-gradient-to-br from-[#dbeafe] to-[#bfdbfe] text-[#1d4ed8]'
+          : item?.type === NOTIFICATION_TYPES.CLASS_JOINED ||
+              item?.type === NOTIFICATION_TYPES.STUDENT_JOINED_CLASS
+            ? 'bg-gradient-to-br from-[#cffafe] to-[#a5f3fc] text-[#155e75]'
+            : 'bg-gradient-to-br from-[#dbeafe] to-[#bfdbfe] text-[#1d4ed8]'
 
   return (
     <div className="relative size-[52px] shrink-0">
