@@ -6,7 +6,9 @@ import java.util.Set;
 import com.wisefi.api.notification.dto.response.MarkAllNotificationsReadResponse;
 import com.wisefi.api.notification.dto.response.NotificationFeedResponse;
 import com.wisefi.api.notification.dto.response.NotificationReadResponse;
+import com.wisefi.api.notification.service.DeadlineReminderService;
 import com.wisefi.api.notification.service.NotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,9 +28,18 @@ public class NotificationController {
 	private static final Set<String> SUPPORTED_ROLES = Set.of("student", "teacher");
 
 	private final NotificationService notificationService;
+	private final DeadlineReminderService deadlineReminderService;
 
 	public NotificationController(NotificationService notificationService) {
+		this(notificationService, null);
+	}
+
+	@Autowired
+	public NotificationController(
+			NotificationService notificationService,
+			DeadlineReminderService deadlineReminderService) {
 		this.notificationService = notificationService;
+		this.deadlineReminderService = deadlineReminderService;
 	}
 
 	@GetMapping
@@ -37,6 +48,9 @@ public class NotificationController {
 			@RequestParam(name = "filter", defaultValue = "all") String filter,
 			@RequestParam(name = "limit", defaultValue = "20") int limit) {
 		AuthenticatedRecipient recipient = requireRecipient(jwt);
+		if ("student".equals(recipient.role()) && deadlineReminderService != null) {
+			deadlineReminderService.scanForStudentIfDue(recipient.userId());
+		}
 		NotificationFeedResponse feed = notificationService.getFeed(
 				recipient.userId(), recipient.role(), filter, limit);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(feed);
