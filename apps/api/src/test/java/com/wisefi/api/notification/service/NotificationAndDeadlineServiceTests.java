@@ -91,7 +91,7 @@ class NotificationAndDeadlineServiceTests {
 		assertEquals(8L, created.get(1).getRecipientId());
 		assertEquals("student", created.get(0).getRole());
 		assertEquals(NotificationType.ASSIGNMENT_CREATED.name(), created.get(0).getType());
-		assertEquals("You have a new assignment from Đinh Thị Mừng", created.get(0).getMessage());
+		assertEquals("Bạn có bài tập mới từ Đinh Thị Mừng", created.get(0).getMessage());
 		assertEquals("/assignments/501/pre-exam", created.get(0).getTargetUrl());
 		assertTrue(created.get(0).getMetadata().contains("Unit 4 Midterm Exam"));
 	}
@@ -113,7 +113,7 @@ class NotificationAndDeadlineServiceTests {
 
 		assertEquals(7L, saved.getRecipientId());
 		assertEquals(NotificationType.RESULTS_READY.name(), saved.getType());
-		assertEquals("Results for Unit 4 Midterm Exam are ready", saved.getMessage());
+		assertEquals("Kết quả bài Unit 4 Midterm Exam đã sẵn sàng", saved.getMessage());
 		assertEquals("/assignments/501/results", saved.getTargetUrl());
 	}
 
@@ -162,7 +162,7 @@ class NotificationAndDeadlineServiceTests {
 		assertEquals(10L, saved.getRecipientId());
 		assertEquals("teacher", saved.getRole());
 		assertEquals(NotificationType.AI_GRADING_READY.name(), saved.getType());
-		assertEquals("3 submissions are ready for review", saved.getMessage());
+		assertEquals("3 bài nộp đã sẵn sàng để duyệt", saved.getMessage());
 		assertEquals("/classes/101/assignments/501/submissions?status=pending_review", saved.getTargetUrl());
 		assertTrue(saved.getMetadata().contains("\"submissionCount\":3"));
 	}
@@ -184,14 +184,14 @@ class NotificationAndDeadlineServiceTests {
 		assertEquals(7L, studentNotice.getRecipientId());
 		assertEquals("student", studentNotice.getRole());
 		assertEquals(NotificationType.CLASS_JOINED.name(), studentNotice.getType());
-		assertEquals("You have joined Tiếng Anh 10", studentNotice.getMessage());
+		assertEquals("Bạn đã tham gia lớp Tiếng Anh 10", studentNotice.getMessage());
 		assertEquals("/classes/101", studentNotice.getTargetUrl());
 		assertEquals("CLASS_JOINED:7:101", studentNotice.getDedupeKey());
 
 		assertEquals(10L, teacherNotice.getRecipientId());
 		assertEquals("teacher", teacherNotice.getRole());
 		assertEquals(NotificationType.STUDENT_JOINED_CLASS.name(), teacherNotice.getType());
-		assertEquals("Hồ Văn Tiết has joined Tiếng Anh 10", teacherNotice.getMessage());
+		assertEquals("Hồ Văn Tiết đã tham gia lớp Tiếng Anh 10", teacherNotice.getMessage());
 		assertEquals("/classes/101/students", teacherNotice.getTargetUrl());
 		assertEquals("STUDENT_JOINED_CLASS:10:101:7", teacherNotice.getDedupeKey());
 	}

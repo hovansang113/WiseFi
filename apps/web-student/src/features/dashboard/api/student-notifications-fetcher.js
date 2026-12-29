@@ -12,7 +12,7 @@ function buildDefaultMockNotifications() {
       role: 'student',
       type: 'ASSIGNMENT_CREATED',
       title: 'Bài tập mới được giao',
-      message: 'You have a new assignment from Đinh Thị Mừng',
+      message: 'Bạn có bài tập mới từ Đinh Thị Mừng',
       metadata: {
         teacherName: 'Đinh Thị Mừng',
         assignmentName: 'Unit 4: For a Better Community — Kiểm tra 30 phút',
@@ -30,7 +30,7 @@ function buildDefaultMockNotifications() {
       role: 'student',
       type: 'RESULTS_READY',
       title: 'Kết quả bài làm đã sẵn sàng',
-      message: 'Results for Bài luyện viết: My Dream Volunteer Project are ready',
+      message: 'Kết quả bài Bài luyện viết: My Dream Volunteer Project đã sẵn sàng',
       metadata: {
         teacherName: 'Đinh Thị Mừng',
         assignmentName: 'Bài luyện viết: My Dream Volunteer Project',
@@ -50,7 +50,7 @@ function buildDefaultMockNotifications() {
       type: 'DEADLINE_REMINDER',
       title: 'Sắp đến hạn nộp bài',
       message:
-        'Deadline reminder: Reading Passage 1: Urban Green Spaces is due within 24 hours',
+        'Nhắc hạn nộp: Reading Passage 1: Urban Green Spaces sắp đến hạn trong 24 giờ',
       metadata: {
         teacherName: 'Lê Thanh Nam',
         assignmentName: 'Reading Passage 1: Urban Green Spaces',

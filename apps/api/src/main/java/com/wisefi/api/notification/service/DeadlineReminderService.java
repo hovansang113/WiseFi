@@ -87,8 +87,8 @@ public class DeadlineReminderService {
 			String targetUrl = "in_progress".equalsIgnoreCase(candidate.attemptStatus())
 					? "/assignments/" + candidate.assignmentId() + "/editor"
 					: "/assignments/" + candidate.assignmentId() + "/pre-exam";
-			String message = "Deadline reminder: " + candidate.assignmentTitle()
-					+ " is due within 24 hours";
+			String message = "Nhắc hạn nộp: " + candidate.assignmentTitle()
+					+ " sắp đến hạn trong 24 giờ";
 			String dedupeKey = buildDedupeKey(candidate.studentId(), candidate.assignmentId());
 
 			boolean created = notificationService.createDeduplicatedNotification(

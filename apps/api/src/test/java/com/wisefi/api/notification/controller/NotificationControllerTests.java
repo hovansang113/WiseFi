@@ -86,7 +86,7 @@ class NotificationControllerTests {
 				"student",
 				"ASSIGNMENT_CREATED",
 				"Bài tập mới được giao",
-				"You have a new assignment from Đinh Thị Mừng",
+				"Bạn có bài tập mới từ Đinh Thị Mừng",
 				new NotificationMetadata("Đinh Thị Mừng", "Unit 4 Exam", null, 501L, null, 101L, "ENG-10A", null),
 				"/assignments/501/pre-exam",
 				false,
@@ -99,7 +99,7 @@ class NotificationControllerTests {
 						.header(HttpHeaders.AUTHORIZATION, "Bearer student-token"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.unreadCount").value(1))
-				.andExpect(jsonPath("$.items[0].message").value("You have a new assignment from Đinh Thị Mừng"))
+				.andExpect(jsonPath("$.items[0].message").value("Bạn có bài tập mới từ Đinh Thị Mừng"))
 				.andExpect(jsonPath("$.items[0].isRead").value(false))
 				.andExpect(jsonPath("$.items[0].targetUrl").value("/assignments/501/pre-exam"));
 
@@ -115,7 +115,7 @@ class NotificationControllerTests {
 				"teacher",
 				"AI_GRADING_READY",
 				"AI đã chấm xong lô bài nộp",
-				"4 submissions are ready for review",
+				"4 bài nộp đã sẵn sàng để duyệt",
 				new NotificationMetadata("Đinh Thị Mừng", "Unit 4 Exam", 4, 501L, 9004L, 101L, "ENG-10A", null),
 				"/classes/101/assignments/501/submissions?status=pending_review",
 				true,
