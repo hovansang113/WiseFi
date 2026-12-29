@@ -166,4 +166,33 @@ class NotificationAndDeadlineServiceTests {
 		assertEquals("/classes/101/assignments/501/submissions?status=pending_review", saved.getTargetUrl());
 		assertTrue(saved.getMetadata().contains("\"submissionCount\":3"));
 	}
+
+	@Test
+	void ac6_classJoinedNotifiesStudentAndTeacherAndDeduplicatesRepeatedCalls() {
+		notificationService.notifyClassJoined(
+				7L, "Hồ Văn Tiết", 10L, "Đinh Thị Mừng", 101L, "ENG-10A", "Tiếng Anh 10");
+		notificationService.notifyClassJoined(
+				7L, "Hồ Văn Tiết", 10L, "Đinh Thị Mừng", 101L, "ENG-10A", "Tiếng Anh 10");
+
+		var captor = ArgumentCaptor.forClass(NotificationEntity.class);
+		verify(notificationRepository, times(2)).saveAndFlush(captor.capture());
+
+		List<NotificationEntity> created = captor.getAllValues();
+		NotificationEntity studentNotice = created.get(0);
+		NotificationEntity teacherNotice = created.get(1);
+
+		assertEquals(7L, studentNotice.getRecipientId());
+		assertEquals("student", studentNotice.getRole());
+		assertEquals(NotificationType.CLASS_JOINED.name(), studentNotice.getType());
+		assertEquals("You have joined Tiếng Anh 10", studentNotice.getMessage());
+		assertEquals("/classes/101", studentNotice.getTargetUrl());
+		assertEquals("CLASS_JOINED:7:101", studentNotice.getDedupeKey());
+
+		assertEquals(10L, teacherNotice.getRecipientId());
+		assertEquals("teacher", teacherNotice.getRole());
+		assertEquals(NotificationType.STUDENT_JOINED_CLASS.name(), teacherNotice.getType());
+		assertEquals("Hồ Văn Tiết has joined Tiếng Anh 10", teacherNotice.getMessage());
+		assertEquals("/classes/101/students", teacherNotice.getTargetUrl());
+		assertEquals("STUDENT_JOINED_CLASS:10:101:7", teacherNotice.getDedupeKey());
+	}
 }

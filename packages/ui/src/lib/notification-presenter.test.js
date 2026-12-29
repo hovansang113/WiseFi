@@ -71,4 +71,16 @@ test('extractActorInitials and buildNotificationSubtitle render clear event cont
     metadata: { teacherName: 'Đinh Thị Mừng', classroomCode: 'ENG-10A', assignmentName: 'Quiz 1' },
   }
   assert.equal(extractActorInitials(teacherItem), 'ĐM')
+
+  const studentJoinedItem = {
+    type: NOTIFICATION_TYPES.STUDENT_JOINED_CLASS,
+    metadata: { classroomCode: 'ENG-10A' },
+  }
+  assert.equal(extractActorInitials(studentJoinedItem), 'HS')
+
+  const classJoinedItem = {
+    type: NOTIFICATION_TYPES.CLASS_JOINED,
+    metadata: { classroomCode: 'ENG-10A' },
+  }
+  assert.equal(extractActorInitials(classJoinedItem), 'EN')
 })

@@ -172,25 +172,32 @@ class NotificationFlowIntegrationTests {
 		assertEquals(1, firstScan);
 		assertEquals(0, secondScan);
 
-		// Student 2 sees BOTH AC1 ("You have a new assignment from Đinh Thị Mừng") AND AC3 (DEADLINE_REMINDER)
+		// Student 2 sees AC6 (CLASS_JOINED), AC1 ("You have a new assignment from Đinh Thị Mừng"), AND AC3 (DEADLINE_REMINDER)
 		mvc.perform(get("/api/notifications?filter=all&limit=20")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student2Token))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.unreadCount").value(2))
+				.andExpect(jsonPath("$.unreadCount").value(3))
+				.andExpect(jsonPath("$.items[?(@.type == 'CLASS_JOINED')].message")
+						.value("You have joined Tiếng Anh 10"))
+				.andExpect(jsonPath("$.items[?(@.type == 'CLASS_JOINED')].targetUrl")
+						.value("/classes/" + classroomId))
 				.andExpect(jsonPath("$.items[?(@.type == 'ASSIGNMENT_CREATED')].message")
 						.value("You have a new assignment from Đinh Thị Mừng"))
 				.andExpect(jsonPath("$.items[?(@.type == 'DEADLINE_REMINDER')]").isNotEmpty());
 
-		// AC4: Teacher sees AI_GRADING_READY ("1 submissions are ready for review") with pending_review targetUrl
+		// AC4 & AC6: Teacher sees AI_GRADING_READY ("1 submissions are ready for review") and 2 STUDENT_JOINED_CLASS notices
 		String expectedTeacherReviewUrl = "/classes/" + classroomId + "/assignments/" + assignmentId
 				+ "/submissions?status=pending_review";
 		mvc.perform(get("/api/notifications?filter=unread&limit=20")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.unreadCount").value(1))
-				.andExpect(jsonPath("$.items[0].type").value("AI_GRADING_READY"))
-				.andExpect(jsonPath("$.items[0].message").value("1 submissions are ready for review"))
-				.andExpect(jsonPath("$.items[0].targetUrl").value(expectedTeacherReviewUrl));
+				.andExpect(jsonPath("$.unreadCount").value(3))
+				.andExpect(jsonPath("$.items[?(@.type == 'AI_GRADING_READY')].message")
+						.value("1 submissions are ready for review"))
+				.andExpect(jsonPath("$.items[?(@.type == 'AI_GRADING_READY')].targetUrl")
+						.value(expectedTeacherReviewUrl))
+				.andExpect(jsonPath("$.items[?(@.type == 'STUDENT_JOINED_CLASS')]").isArray())
+				.andExpect(jsonPath("$.items[?(@.type == 'STUDENT_JOINED_CLASS')]", org.hamcrest.Matchers.hasSize(2)));
 
 		// AC2: Teacher approves and releases Student 1's result -> Student 1 receives "Results for Unit 4 Final Exam are ready"
 		mvc.perform(put("/api/teacher/classes/" + classroomId + "/assignments/" + assignmentId
@@ -207,7 +214,9 @@ class NotificationFlowIntegrationTests {
 		String student1FeedJson = mvc.perform(get("/api/notifications?filter=unread&limit=20")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.unreadCount").value(2))
+				.andExpect(jsonPath("$.unreadCount").value(3))
+				.andExpect(jsonPath("$.items[?(@.type == 'CLASS_JOINED')].message")
+						.value("You have joined Tiếng Anh 10"))
 				.andExpect(jsonPath("$.items[?(@.type == 'RESULTS_READY')].message")
 						.value("Results for Unit 4 Final Exam are ready"))
 				.andExpect(jsonPath("$.items[?(@.type == 'RESULTS_READY')].targetUrl")
@@ -219,7 +228,7 @@ class NotificationFlowIntegrationTests {
 		mvc.perform(patch("/api/notifications/" + firstNotificationId + "/read")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.unreadCount").value(1));
+				.andExpect(jsonPath("$.unreadCount").value(2));
 
 		mvc.perform(patch("/api/notifications/read-all")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
