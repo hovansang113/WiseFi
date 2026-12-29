@@ -56,7 +56,7 @@ export function useWritingDraft({
   api = writingDraftApi,
   autosaveIntervalMs = AUTOSAVE_INTERVAL_MS,
   onUnauthorized,
-  onAttemptStarted,
+  onDraftLoaded,
   onSubmitted,
 }) {
   const [content, setContent] = useState('')
@@ -121,8 +121,8 @@ export function useWritingDraft({
         serverDraft = await api.startAttempt(assignmentId)
         if (!mountedRef.current) return
         attemptIdRef.current = serverDraft?.attemptId ?? null
-        onAttemptStarted?.(serverDraft)
       }
+      onDraftLoaded?.(serverDraft)
 
       const localDraft = readLocalDraft(studentId, assignmentId)
       const reconciled = reconcileDraft({ serverDraft, localDraft })
@@ -180,7 +180,7 @@ export function useWritingDraft({
         setLoading(false)
       }
     }
-  }, [api, assignmentId, onAttemptStarted, onUnauthorized, studentId])
+  }, [api, assignmentId, onDraftLoaded, onUnauthorized, studentId])
 
   useEffect(() => {
     loadDraft()

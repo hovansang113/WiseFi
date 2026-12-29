@@ -27,6 +27,7 @@ export function StudentShell({
   onOpenProfile,
   onLogout,
   loggingOut = false,
+  showNavigation = true,
   children,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -42,8 +43,11 @@ export function StudentShell({
   }
 
   return (
-    <div className="flex min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
-      {mobileMenuOpen && (
+    <div className={cn(
+      'flex min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]',
+      showNavigation && '[--student-header-offset:57px]',
+    )}>
+      {showNavigation && mobileMenuOpen && (
         <div
           className="fixed inset-0 z-30 bg-slate-900/25 lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
@@ -53,7 +57,8 @@ export function StudentShell({
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-[240px] shrink-0 flex-col gap-5 border-r border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-5 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 w-[240px] shrink-0 flex-col gap-5 border-r border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-5 transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
+          showNavigation ? 'flex' : 'hidden',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
@@ -129,7 +134,10 @@ export function StudentShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[56px] items-center justify-between gap-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-2 sm:px-6">
+        <header className={cn(
+          'sticky top-0 z-20 min-h-[56px] items-center justify-between gap-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-2 sm:px-6',
+          showNavigation ? 'flex' : 'hidden',
+        )}>
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"

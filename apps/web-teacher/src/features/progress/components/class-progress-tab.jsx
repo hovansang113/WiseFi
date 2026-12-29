@@ -4,9 +4,24 @@ import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-pri
 import { progressApi } from '../api/progress-api.js'
 
 const VIEWED_BADGE_MAP = {
-  viewed: { tone: 'green', label: 'Đã xem kết quả' },
+  viewed: { tone: 'green', label: 'Đã xem' },
   not_yet: { tone: 'amber', label: 'Chưa xem' },
   not_available: { tone: 'gray', label: 'Chưa có kết quả' },
+}
+
+function getStudentInitials(name) {
+  if (!name) return 'HV'
+  const parts = String(name).trim().split(/\s+/)
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function getScoreClass(score) {
+  const value = Number(score)
+  if (Number.isNaN(value)) return 'text-[var(--color-text-primary)]'
+  if (value < 5) return 'text-[var(--color-text-danger)]'
+  if (value < 7) return 'text-[var(--color-text-warning)]'
+  return 'text-[var(--color-text-student)]'
 }
 
 const FILTER_BUTTON_CLASS = 'cursor-pointer rounded-[12px] border px-3 py-[5px] text-[13px] font-semibold leading-[20px] transition-colors sm:text-[14px]'
@@ -261,97 +276,132 @@ export function ClassProgressTab({ classId }) {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <div className="min-w-[820px]">
-              <div className="grid grid-cols-[minmax(170px,1.2fr)_minmax(180px,1.4fr)_140px_140px_minmax(210px,1.5fr)] gap-3 rounded-[8px] bg-[#f8fafc] px-3 py-2 text-[11px] font-bold text-[var(--color-text-secondary)]">
+            <div className="min-w-[860px]">
+              <div className="grid grid-cols-[minmax(190px,1.3fr)_150px_minmax(190px,1.4fr)_minmax(140px,1fr)_minmax(190px,1.2fr)] gap-3 rounded-[8px] bg-[#f8fafc] px-3 py-2 text-[11px] font-bold tracking-[0.02em] text-[var(--color-text-secondary)]">
                 <span>HỌC VIÊN</span>
-                <span>ĐIỂM THÀNH PHẦN</span>
-                <span>TỔNG ĐIỂM / XU HƯỚNG</span>
-                <span>XEM KẾT QUẢ</span>
-                <span>TỰ ÔN LUYỆN &amp; TRẠNG THÁI</span>
+                <span>ĐIỂM &amp; XU HƯỚNG</span>
+                <span>CHỦ ĐIỂM</span>
+                <span>TỰ ÔN LUYỆN</span>
+                <span>TRẠNG THÁI</span>
               </div>
-              {students.map((student) => {
-                const viewedBadge = VIEWED_BADGE_MAP[student.viewedStatus] || VIEWED_BADGE_MAP.not_available
-                const componentScores = student.componentScores || []
-                const weakTopics = student.weakTopics || []
-                const hasScore = student.totalScore != null
-                return (
-                  <div
-                    key={student.studentId}
-                    className="grid grid-cols-[minmax(170px,1.2fr)_minmax(180px,1.4fr)_140px_140px_minmax(210px,1.5fr)] items-start gap-3 rounded-[8px] px-3 py-2.5 text-[13px] font-medium text-[var(--color-text-primary)] even:bg-[#f8fafc]"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-[var(--color-text-primary)]">
-                        {student.studentName}
-                      </p>
-                      <p className="text-[12px] text-[var(--color-text-muted)]">
-                        {student.studentDisplayCode}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1">
-                      {componentScores.length > 0 ? (
-                        componentScores.map((component, idx) => (
-                          <span
-                            key={`${component.label}-${idx}`}
-                            className="rounded-[6px] border border-[var(--color-border-default)] bg-[#f8fafc] px-2 py-0.5 text-[12px]"
-                          >
-                            {component.label}: {component.correct}/{component.total}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-[var(--color-text-muted)]">—</span>
-                      )}
-                    </div>
-
-                    <div className="min-w-0">
-                      {hasScore ? (
-                        <span className="whitespace-nowrap">
-                          <span className="font-semibold">{Number(student.totalScore).toFixed(1)}/10</span>
-                          {' · '}
-                          <span className={getDeltaClass(student.scoreDelta)}>
-                            {formatDelta(student.scoreDelta)}
-                          </span>
+              <div className="divide-y divide-[var(--color-border-default)]/60">
+                {students.map((student) => {
+                  const viewedBadge = VIEWED_BADGE_MAP[student.viewedStatus] || VIEWED_BADGE_MAP.not_available
+                  const componentScores = student.componentScores || []
+                  const weakTopics = student.weakTopics || []
+                  const weakTopicSet = new Set(weakTopics)
+                  const extraWeakTopics = weakTopics.filter(
+                    (topic) => !componentScores.some((c) => c.label === topic),
+                  )
+                  const hasScore = student.totalScore != null
+                  const hasStatus = student.weakTopicCount > 0 || hasScore
+                  return (
+                    <div
+                      key={student.studentId}
+                      className="grid grid-cols-[minmax(190px,1.3fr)_150px_minmax(190px,1.4fr)_minmax(140px,1fr)_minmax(190px,1.2fr)] items-center gap-3 px-3 py-3 text-[13px] font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[#f8fafc]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-teacher-soft)] text-[11px] font-bold text-[var(--color-text-teacher)]"
+                        >
+                          {getStudentInitials(student.studentName)}
                         </span>
-                      ) : (
-                        <span className="text-[var(--color-text-muted)]">Chưa nộp</span>
-                      )}
-                    </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[var(--color-text-primary)]">
+                            {student.studentName}
+                          </p>
+                          <p className="text-[12px] text-[var(--color-text-muted)]">
+                            {student.studentDisplayCode}
+                          </p>
+                        </div>
+                      </div>
 
-                    <div>
-                      <WiseFiBadge tone={viewedBadge.tone}>{viewedBadge.label}</WiseFiBadge>
-                    </div>
+                      <div className="min-w-0 tabular-nums">
+                        {hasScore ? (
+                          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+                            <span className={cn('text-[14px] font-bold', getScoreClass(student.totalScore))}>
+                              {Number(student.totalScore).toFixed(1)}
+                              <span className="text-[12px] font-medium text-[var(--color-text-muted)]">/10</span>
+                            </span>
+                            <span className={cn('text-[12px] font-semibold', getDeltaClass(student.scoreDelta))}>
+                              {formatDelta(student.scoreDelta)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[12px] text-[var(--color-text-muted)]">Chưa nộp</span>
+                        )}
+                      </div>
 
-                    <div className="flex min-w-0 flex-col gap-1">
-                      {student.weakTopicCount > 0 ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>
-                            {student.completedWeakTopicCount}/{student.weakTopicCount} chủ điểm ·{' '}
-                            {student.selfPracticeCorrectCount} lượt đúng
+                      <div className="flex min-w-0 flex-wrap items-center gap-1">
+                        {componentScores.length > 0 ? (
+                          componentScores.map((component, idx) => {
+                            const isWeak = weakTopicSet.has(component.label)
+                            return (
+                              <span
+                                key={`${component.label}-${idx}`}
+                                className={cn(
+                                  'rounded-[6px] border px-2 py-0.5 text-[12px] tabular-nums',
+                                  isWeak
+                                    ? 'border-transparent bg-[var(--color-bg-warning-soft)] text-[var(--color-text-warning)]'
+                                    : 'border-[var(--color-border-default)] bg-[#f8fafc] text-[var(--color-text-primary)]',
+                                )}
+                                title={isWeak ? `Chủ điểm cần ôn: ${component.label}` : component.label}
+                              >
+                                {component.label}: {component.correct}/{component.total}
+                              </span>
+                            )
+                          })
+                        ) : (
+                          <span className="text-[var(--color-text-muted)]">—</span>
+                        )}
+                        {extraWeakTopics.length > 0 && (
+                          <span
+                            className="truncate text-[12px] text-[var(--color-text-warning)]"
+                            title={extraWeakTopics.join(', ')}
+                          >
+                            Yếu: {extraWeakTopics.join(', ')}
                           </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 tabular-nums">
+                        {student.weakTopicCount > 0 ? (
+                          <div>
+                            <p className="text-[13px] font-medium text-[var(--color-text-primary)]">
+                              {student.completedWeakTopicCount}/{student.weakTopicCount} chủ điểm
+                            </p>
+                            <p className="text-[12px] text-[var(--color-text-muted)]">
+                              {student.selfPracticeCorrectCount} lượt đúng
+                            </p>
+                          </div>
+                        ) : hasScore ? (
+                          <span className="text-[12px] text-[var(--color-text-secondary)]">0 chủ điểm yếu</span>
+                        ) : (
+                          <span className="text-[var(--color-text-muted)]">—</span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {hasStatus ? (
                           <WiseFiBadge tone={student.needsSupport ? 'red' : 'green'}>
                             {student.needsSupport ? 'Cần hỗ trợ' : 'Theo kịp'}
                           </WiseFiBadge>
-                        </div>
-                      ) : hasScore ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>0 chủ điểm yếu</span>
-                          <WiseFiBadge tone="green">Theo kịp</WiseFiBadge>
-                        </div>
-                      ) : (
-                        <span className="text-[var(--color-text-muted)]">—</span>
-                      )}
-                      {weakTopics.length > 0 && (
-                        <p
-                          className="truncate text-[12px] text-[var(--color-text-warning)]"
-                          title={weakTopics.join(', ')}
-                        >
-                          Yếu: {weakTopics.join(', ')}
-                        </p>
-                      )}
+                        ) : (
+                          <span className="text-[var(--color-text-muted)]">—</span>
+                        )}
+                        {student.viewedStatus === 'not_available' ? (
+                          <span className="text-[12px] text-[var(--color-text-muted)]">
+                            {viewedBadge.label}
+                          </span>
+                        ) : (
+                          <WiseFiBadge tone={viewedBadge.tone}>{viewedBadge.label}</WiseFiBadge>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
+                  )
+                })}
+              </div>
             </div>
           </div>
         )}
