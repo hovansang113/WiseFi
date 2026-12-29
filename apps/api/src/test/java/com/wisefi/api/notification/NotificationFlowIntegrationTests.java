@@ -1,0 +1,244 @@
+package com.wisefi.api.notification;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.List;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import com.jayway.jsonpath.JsonPath;
+import com.wisefi.api.auth.dto.request.RegisterRequest;
+import com.wisefi.api.auth.service.RegistrationService;
+import com.wisefi.api.grading.integration.groq.GroqFeedbackClient;
+import com.wisefi.api.notification.service.DeadlineReminderService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+		"spring.flyway.enabled=false",
+		"spring.datasource.url=jdbc:h2:mem:wisefi-notifications-e2e",
+		"spring.datasource.username=sa",
+		"spring.datasource.password=",
+		"spring.sql.init.mode=always",
+		"spring.sql.init.schema-locations=classpath:writing-draft-test-schema.sql",
+		"wisefi.classroom.join-code-encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"wisefi.attempt-expiration-poll-ms=3600000",
+		"wisefi.grading.poll-ms=3600000"
+})
+@AutoConfigureMockMvc
+class NotificationFlowIntegrationTests {
+	private static final String PASSWORD = "sample test passphrase";
+
+	@Autowired
+	private RegistrationService registration;
+
+	@Autowired
+	private DeadlineReminderService deadlineReminderService;
+
+	@MockitoBean
+	private GroqFeedbackClient groqFeedbackClient;
+
+	@Autowired
+	private MockMvc mvc;
+
+	@PersistenceContext
+	private EntityManager entityManager;
+
+	@Autowired
+	private TransactionTemplate transactions;
+
+	@DynamicPropertySource
+	static void jwtSecret(DynamicPropertyRegistry properties) {
+		byte[] key = new byte[32];
+		new SecureRandom().nextBytes(key);
+		properties.add("wisefi.jwt.secret", () -> Base64.getEncoder().encodeToString(key));
+	}
+
+	@Test
+	void endToEndFlowCoversAssignmentCreatedDeadlineDeduplicationAiBatchReadyResultsReadyAndReadActions() throws Exception {
+		var teacher = registration.register(new RegisterRequest("Đinh Thị Mừng", "teacher.us30@wisefi.vn", PASSWORD));
+		var student1 = registration.register(new RegisterRequest("Hồ Văn Tiết", "student1.us30@wisefi.vn", PASSWORD));
+		var student2 = registration.register(new RegisterRequest("Lê Minh An", "student2.us30@wisefi.vn", PASSWORD));
+
+		transactions.executeWithoutResult(tx -> entityManager
+				.createQuery("update UserEntity u set u.role = 'teacher' where u.id = :id")
+				.setParameter("id", teacher.id())
+				.executeUpdate());
+
+		String teacherToken = login(teacher.email());
+		String student1Token = login(student1.email());
+		String student2Token = login(student2.email());
+
+		// Teacher creates classroom and both students join
+		String classJson = mvc.perform(post("/api/classes")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+								  "name": "ENG-10A · Tiếng Anh 10",
+								  "subjectLevel": "English 10",
+								  "academicYear": "2026-2027",
+								  "term": "HK1",
+								  "submissionRule": "flexible",
+								  "defaultRubric": "general"
+								}
+								"""))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		long classroomId = ((Number) JsonPath.read(classJson, "$.id")).longValue();
+		String joinCode = JsonPath.read(classJson, "$.joinCode");
+
+		for (String token : List.of(student1Token, student2Token)) {
+			mvc.perform(post("/api/student/classes/join")
+							.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+							.contentType(MediaType.APPLICATION_JSON)
+							.content("{\"code\":\"" + joinCode + "\"}"))
+					.andExpect(status().isCreated());
+		}
+
+		// Seed an approved objective exam version owned by the teacher
+		long versionId = transactions.execute(tx -> {
+			entityManager.createNativeQuery("INSERT INTO exams (owner_teacher_id) VALUES (:tid)")
+					.setParameter("tid", teacher.id())
+					.executeUpdate();
+			Number examId = (Number) entityManager.createNativeQuery("SELECT MAX(id) FROM exams").getSingleResult();
+			entityManager.createNativeQuery("""
+					INSERT INTO exam_versions (exam_id, version_no, title, instructions, questions, answer_key, approved_by, approved_at)
+					VALUES (:examId, 1, 'Unit 4 Final Exam', 'Choose the correct option.',
+					        '[{"id":"q1","type":"MULTIPLE_CHOICE","prompt":"Select A","topic":"Grammar","points":10,"options":{"A":"Correct","B":"Wrong"}}]',
+					        '{"q1":"A"}', :tid, CURRENT_TIMESTAMP)
+					""")
+					.setParameter("examId", examId.longValue())
+					.setParameter("tid", teacher.id())
+					.executeUpdate();
+			return ((Number) entityManager.createNativeQuery("SELECT MAX(id) FROM exam_versions").getSingleResult()).longValue();
+		});
+
+		// AC1: Teacher assigns exam to class with dueAt in 10 hours (within 24h window)
+		Instant dueInTenHours = Instant.now().plus(10, ChronoUnit.HOURS);
+		String assignedJson = mvc.perform(post("/api/teacher/exams/versions/" + versionId + "/assignments")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+								  "classroomIds": [%d],
+								  "mode": "EXAM",
+								  "durationMinutes": 30,
+								  "monitorTab": false,
+								  "recordingRequired": false,
+								  "dueAt": "%s",
+								  "rubric": "GENERAL"
+								}
+								""".formatted(classroomId, dueInTenHours.toString())))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		long assignmentId = ((Number) JsonPath.read(assignedJson, "$[0].id")).longValue();
+
+		// Student 1 submits their exam attempt immediately (before deadline scan!)
+		mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/start")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
+				.andExpect(status().isOk());
+		String submitJson = mvc.perform(post("/api/student/assignments/" + assignmentId + "/attempt/submit")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"answers\":{\"q1\":\"A\"},\"timedOut\":false,\"remainingSeconds\":1500}"))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		long attemptId = ((Number) JsonPath.read(submitJson, "$.attemptId")).longValue();
+
+		// AC3: Run deadline reminder job TWICE -> only Student 2 (unsubmitted) receives 1 reminder; Student 1 gets 0!
+		int firstScan = deadlineReminderService.scanAndSendUpcomingDeadlineReminders();
+		int secondScan = deadlineReminderService.scanAndSendUpcomingDeadlineReminders();
+		assertEquals(1, firstScan);
+		assertEquals(0, secondScan);
+
+		// Student 2 sees BOTH AC1 ("You have a new assignment from Đinh Thị Mừng") AND AC3 (DEADLINE_REMINDER)
+		mvc.perform(get("/api/notifications?filter=all&limit=20")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student2Token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.unreadCount").value(2))
+				.andExpect(jsonPath("$.items[?(@.type == 'ASSIGNMENT_CREATED')].message")
+						.value("You have a new assignment from Đinh Thị Mừng"))
+				.andExpect(jsonPath("$.items[?(@.type == 'DEADLINE_REMINDER')]").isNotEmpty());
+
+		// AC4: Teacher sees AI_GRADING_READY ("1 submissions are ready for review") with pending_review targetUrl
+		String expectedTeacherReviewUrl = "/classes/" + classroomId + "/assignments/" + assignmentId
+				+ "/submissions?status=pending_review";
+		mvc.perform(get("/api/notifications?filter=unread&limit=20")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.unreadCount").value(1))
+				.andExpect(jsonPath("$.items[0].type").value("AI_GRADING_READY"))
+				.andExpect(jsonPath("$.items[0].message").value("1 submissions are ready for review"))
+				.andExpect(jsonPath("$.items[0].targetUrl").value(expectedTeacherReviewUrl));
+
+		// AC2: Teacher approves and releases Student 1's result -> Student 1 receives "Results for Unit 4 Final Exam are ready"
+		mvc.perform(put("/api/teacher/classes/" + classroomId + "/assignments/" + assignmentId
+						+ "/submissions/" + attemptId + "/approval")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"score\":9.5}"))
+				.andExpect(status().isOk());
+		mvc.perform(post("/api/teacher/classes/" + classroomId + "/assignments/" + assignmentId
+						+ "/submissions/" + attemptId + "/release")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken))
+				.andExpect(status().isOk());
+
+		String student1FeedJson = mvc.perform(get("/api/notifications?filter=unread&limit=20")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.unreadCount").value(2))
+				.andExpect(jsonPath("$.items[?(@.type == 'RESULTS_READY')].message")
+						.value("Results for Unit 4 Final Exam are ready"))
+				.andExpect(jsonPath("$.items[?(@.type == 'RESULTS_READY')].targetUrl")
+						.value("/assignments/" + assignmentId + "/results"))
+				.andReturn().getResponse().getContentAsString();
+
+		// AC5: Mark 1 notification read, verify unread filter, then mark all read
+		long firstNotificationId = ((Number) JsonPath.read(student1FeedJson, "$.items[0].id")).longValue();
+		mvc.perform(patch("/api/notifications/" + firstNotificationId + "/read")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.unreadCount").value(1));
+
+		mvc.perform(patch("/api/notifications/read-all")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.unreadCount").value(0));
+
+		mvc.perform(get("/api/notifications?filter=unread&limit=20")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + student1Token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.unreadCount").value(0))
+				.andExpect(jsonPath("$.items").isEmpty());
+	}
+
+	private String login(String email) throws Exception {
+		String response = mvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}"))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		return JsonPath.read(response, "$.accessToken");
+	}
+}
