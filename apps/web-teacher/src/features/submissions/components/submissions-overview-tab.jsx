@@ -197,7 +197,7 @@ export function SubmissionsOverviewTab({ classId, onOpenAssignmentSubmissions })
                   {hasPendingReview && (
                     <WiseFiButton
                       variant="primary"
-                      onClick={() => onOpenAssignmentSubmissions?.(item.id)}
+                      onClick={() => onOpenAssignmentSubmissions?.(item.id, { status: 'pending_review' })}
                     >
                       Chấm &amp; Duyệt AI →
                     </WiseFiButton>
