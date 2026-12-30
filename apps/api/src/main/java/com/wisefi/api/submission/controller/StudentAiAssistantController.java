@@ -3,8 +3,11 @@ package com.wisefi.api.submission.controller;
 import java.util.List;
 
 import com.wisefi.api.submission.dto.request.StudentAiAssistantRequest;
+import com.wisefi.api.submission.dto.request.StudentGeneralAiRequest;
+import com.wisefi.api.submission.dto.request.SubmitAiPracticeRequest;
 import com.wisefi.api.submission.dto.response.StudentAiConversationResponse;
 import com.wisefi.api.submission.dto.response.StudentAiConversationSummaryResponse;
+import com.wisefi.api.submission.dto.response.StudentGeneralAiResponse;
 import com.wisefi.api.submission.service.StudentAiAssistantService;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
@@ -50,12 +53,31 @@ public class StudentAiAssistantController {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
 	}
 
+	@PostMapping("/assignments/{assignmentId}/ai-practice/submit")
+	public ResponseEntity<StudentAiConversationResponse> submitPracticeWorksheet(
+			@PathVariable long assignmentId,
+			@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody SubmitAiPracticeRequest request) {
+		long studentId = requireStudentId(jwt);
+		var response = assistantService.submitPracticeWorksheet(studentId, assignmentId, request);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
+	}
+
 	@GetMapping("/ai-conversations")
 	public ResponseEntity<List<StudentAiConversationSummaryResponse>> listConversations(
 			@AuthenticationPrincipal Jwt jwt) {
 		long studentId = requireStudentId(jwt);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 				.body(assistantService.listConversations(studentId));
+	}
+
+	@PostMapping("/ai-learning/ask")
+	public ResponseEntity<StudentGeneralAiResponse> askGeneralLearning(
+			@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody StudentGeneralAiRequest request) {
+		long studentId = requireStudentId(jwt);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(assistantService.askGeneralLearning(studentId, request));
 	}
 
 	private static long requireStudentId(Jwt jwt) {

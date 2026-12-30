@@ -121,7 +121,7 @@ export const submissionApi = {
     }
     return await response.json()
   },
-  async askAiAssistant(assignmentId, { questionId, message = '' }) {
+  async askAiAssistant(assignmentId, { questionId, message = '', regenerate = false }) {
     const token = getAuthToken()
     const response = await apiFetch(`/api/student/assignments/${assignmentId}/ai-assistant`, {
       method: 'POST',
@@ -130,7 +130,29 @@ export const submissionApi = {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ questionId, message: message || null }),
+      body: JSON.stringify({
+        questionId,
+        message: message || null,
+        regenerate: Boolean(regenerate),
+      }),
+    })
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`)
+      error.status = response.status
+      throw error
+    }
+    return await response.json()
+  },
+  async submitAiPractice(assignmentId, answers) {
+    const token = getAuthToken()
+    const response = await apiFetch(`/api/student/assignments/${assignmentId}/ai-practice/submit`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ answers }),
     })
     if (!response.ok) {
       const error = new Error(`HTTP ${response.status}`)
@@ -146,6 +168,39 @@ export const submissionApi = {
         Accept: 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
+    })
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`)
+      error.status = response.status
+      throw error
+    }
+    return await response.json()
+  },
+  async getWeakTopics() {
+    const token = getAuthToken()
+    const response = await apiFetch('/api/student/weak-topics', {
+      headers: {
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`)
+      error.status = response.status
+      throw error
+    }
+    return await response.json()
+  },
+  async askGeneralLearning({ message, history = [] }) {
+    const token = getAuthToken()
+    const response = await apiFetch('/api/student/ai-learning/ask', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ message, history }),
     })
     if (!response.ok) {
       const error = new Error(`HTTP ${response.status}`)

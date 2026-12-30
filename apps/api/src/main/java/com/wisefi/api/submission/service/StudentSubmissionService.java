@@ -14,7 +14,13 @@ import com.wisefi.api.attempt.service.AttemptFinalizationService;
 import com.wisefi.api.grading.dto.AutomaticResult;
 import com.wisefi.api.grading.service.AutomaticResultView;
 import com.wisefi.api.submission.dto.response.StudentSubmissionStatusResponse;
+import com.wisefi.api.submission.dto.response.StudentWeakTopicsResponse;
+import com.wisefi.api.submission.dto.response.StudentWeakTopicsResponse.ExamWeaknessSummary;
+import com.wisefi.api.submission.dto.response.StudentWeakTopicsResponse.QuestionReference;
+import com.wisefi.api.submission.dto.response.StudentWeakTopicsResponse.TopicWeakness;
+import com.wisefi.api.submission.dto.response.StudentWeakTopicsResponse.WeakTopicItem;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository;
+import com.wisefi.api.submission.repository.StudentSubmissionRepository.ReleasedResultRow;
 import com.wisefi.api.submission.repository.StudentSubmissionRepository.SubmissionRow;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -78,6 +84,124 @@ public class StudentSubmissionService {
 					}
 					return response;
 				});
+	}
+
+	@Transactional(readOnly = true)
+	public StudentWeakTopicsResponse getWeakTopics(long studentId) {
+		List<ReleasedResultRow> rows = repository.findReleasedResultsForStudent(studentId);
+		Map<String, TopicAccumulator> byTopic = new LinkedHashMap<>();
+		List<ExamWeaknessSummary> exams = new java.util.ArrayList<>();
+
+		for (ReleasedResultRow row : rows) {
+			var automatic = automaticResultView.read(
+					row.score(), row.correctCount(), row.incorrectCount(), row.blankCount(),
+					row.gradedAt(), row.itemResultsJson(), row.analysisStatus(), row.topicAnalysisJson());
+			if (automatic == null || automatic.details() == null) {
+				continue;
+			}
+			boolean feedbackWasReviewed = row.reviewedAt() == null
+					|| (row.analyzedAt() != null && !row.analyzedAt().isAfter(row.reviewedAt()));
+
+			Map<String, List<String>> questionIdsByTopic = new LinkedHashMap<>();
+			if (automatic.details().items() != null) {
+				automatic.details().items().forEach((questionId, item) -> {
+					if (item != null && item.topic() != null && !item.topic().isBlank()
+							&& ("incorrect".equals(item.status()) || "review".equals(item.status()))) {
+						questionIdsByTopic
+								.computeIfAbsent(item.topic().strip(), ignored -> new java.util.ArrayList<>())
+								.add(questionId);
+					}
+				});
+			}
+
+			String classroomCode = extractCode(row.classroomRawName(), row.classroomId());
+			String classroomName = extractDisplayName(row.classroomRawName());
+			Map<String, TopicWeakness> examTopics = new LinkedHashMap<>();
+			String firstObservation = null;
+
+			if (automatic.details().topics() != null) {
+				for (var topic : automatic.details().topics()) {
+					if (topic.label() == null || topic.label().isBlank()) continue;
+					String label = topic.label().strip();
+					var note = feedbackWasReviewed && automatic.feedback() != null
+							? automatic.feedback().stream()
+									.filter(item -> label.equalsIgnoreCase(item.topic()))
+									.findFirst()
+									.orElse(null)
+							: null;
+					boolean isWeak = topic.incorrect() > 0 || (topic.review() > 0 && note != null);
+					if (!isWeak) continue;
+
+					String observation = note != null && note.observation() != null && !note.observation().isBlank()
+							? note.observation().strip()
+							: "Cần củng cố kiến thức và luyện thêm bài tập ở chủ điểm " + label + ".";
+					String recommendation = note != null && note.recommendation() != null && !note.recommendation().isBlank()
+							? note.recommendation().strip()
+							: null;
+					if (firstObservation == null && note != null && note.observation() != null && !note.observation().isBlank()) {
+						firstObservation = note.observation().strip();
+					}
+					examTopics.putIfAbsent(label, new TopicWeakness(label, observation, recommendation));
+
+					TopicAccumulator acc = byTopic.computeIfAbsent(label, ignored -> new TopicAccumulator(label));
+					acc.incorrectCount += topic.incorrect();
+					acc.reviewCount += topic.review();
+					if (note != null) {
+						if (acc.explanation == null && note.observation() != null && !note.observation().isBlank()) {
+							acc.explanation = note.observation().strip();
+						}
+						if (acc.recommendation == null && note.recommendation() != null && !note.recommendation().isBlank()) {
+							acc.recommendation = note.recommendation().strip();
+						}
+					}
+					List<String> qIds = questionIdsByTopic.getOrDefault(label, List.of());
+					acc.references.add(new QuestionReference(
+							row.assignmentId(), classroomCode, row.assignmentTitle(), List.copyOf(qIds)));
+				}
+			}
+
+			if (!examTopics.isEmpty()) {
+				String summary = firstObservation != null
+						? firstObservation
+						: "Cần cải thiện " + examTopics.size() + " chủ điểm: "
+								+ String.join(", ", examTopics.keySet().stream().limit(3).toList()) + ".";
+				exams.add(new ExamWeaknessSummary(
+						row.assignmentId(),
+						classroomCode,
+						classroomName,
+						row.assignmentTitle(),
+						List.copyOf(examTopics.values()),
+						summary));
+			}
+		}
+
+		List<WeakTopicItem> items = byTopic.values().stream()
+				.sorted((a, b) -> Integer.compare(b.incorrectCount + b.reviewCount, a.incorrectCount + a.reviewCount))
+				.map(acc -> new WeakTopicItem(
+						acc.topic,
+						acc.incorrectCount,
+						acc.reviewCount,
+						acc.explanation != null
+								? acc.explanation
+								: "Chủ điểm này có " + acc.incorrectCount + " câu trả lời chưa chính xác trong các bài đã công bố.",
+						acc.recommendation,
+						List.copyOf(acc.references)))
+				.toList();
+
+		return new StudentWeakTopicsResponse(items, List.copyOf(exams));
+	}
+
+	private static final class TopicAccumulator {
+		final String topic;
+		int incorrectCount;
+		int reviewCount;
+		String explanation;
+		String recommendation;
+		final List<QuestionReference> references = new java.util.ArrayList<>();
+
+		TopicAccumulator(String topic) {
+			this.topic = topic;
+		}
 	}
 
 	StudentSubmissionStatusResponse toStatusResponse(SubmissionRow row) {

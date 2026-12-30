@@ -13,6 +13,7 @@ import com.wisefi.api.grading.pii.PiiAnonymizerService;
 import com.wisefi.api.grading.pii.PiiTokenVault;
 import com.wisefi.api.grading.service.AutomaticResultView;
 import com.wisefi.api.submission.dto.request.StudentAiAssistantRequest;
+import com.wisefi.api.submission.dto.request.SubmitAiPracticeRequest;
 import com.wisefi.api.submission.entity.StudentAiConversationEntity;
 import com.wisefi.api.submission.entity.StudentAiMessageEntity;
 import com.wisefi.api.submission.repository.StudentAiConversationRepository;
@@ -238,6 +239,102 @@ class StudentAiAssistantServiceTests {
 		var ex = assertThrows(ResponseStatusException.class, () ->
 				service.askAssistant(7L, 502L, new StudentAiAssistantRequest("q2", "trả lời bằng tiếng anh giúp mình")));
 		assertEquals(HttpStatus.GATEWAY_TIMEOUT, ex.getStatusCode());
+	}
+
+	@Test
+	void generatesPersonalizedPracticeFromExamWeakTopics() throws Exception {
+		Instant now = Instant.parse("2026-12-29T02:00:00Z");
+		String itemResults = """
+				{"version":1,"reviewCount":0,"possiblePoints":10,"sections":[],
+				"topics":[{"label":"time management","correct":1,"incorrect":2,"blank":0,"review":0}],
+				"items":{"q2":{"status":"incorrect","topic":"time management"}}}
+				""";
+		var practiceRow = new SubmissionRow(
+				502L, 101L, "ENG-10A · Tiếng Anh 10", "Lê Thanh Nam", "Exam final", "exam",
+				9001L, "submitted", now.minusSeconds(1800), now, now, "ready",
+				new BigDecimal("8.0"), 3, 1, 0, itemResults, TOPIC_ANALYSIS, "ready", now,
+				"sent", new BigDecimal("8.0"), now, now, now,
+				QUESTIONS, ANSWER_KEY, null, null);
+		when(submissions.findSubmissionForStudent(7L, 502L)).thenReturn(Optional.of(practiceRow));
+
+		var student = mock(UserEntity.class);
+		when(student.getId()).thenReturn(7L);
+		when(student.getFullName()).thenReturn("Đinh Thị Mừng");
+		when(student.getEmail()).thenReturn("mung@wisefi.vn");
+		when(users.findById(7L)).thenReturn(Optional.of(student));
+		when(conversations.findByStudentIdAndAttemptIdAndQuestionId(7L, 9001L, "__practice__"))
+				.thenReturn(Optional.empty());
+
+		var savedConv = new StudentAiConversationEntity(
+				7L, 502L, 9001L, "__practice__", "PRACTICE", "Ôn tập cùng AI", "time management",
+				"Ôn tập cá nhân hóa (Exam final): time management", now);
+		setConversationId(savedConv, 99L);
+		when(conversations.save(any())).thenAnswer(inv -> {
+			StudentAiConversationEntity entity = inv.getArgument(0);
+			if (entity.getId() == null) setConversationId(entity, 99L);
+			return entity;
+		});
+		when(messages.findByConversationIdOrderByCreatedAtAscIdAsc(99L)).thenReturn(List.of());
+
+		String worksheetJson = """
+				{"title":"Ôn tập cá nhân hóa","questions":[
+				  {"id":"p1","type":"FILL_IN_THE_BLANK","topic":"time management","instruction":"Chọn cụm từ thích hợp điền vào chỗ trống.","prompt":"Effective ____ helps students balance study and rest.","blankCount":1,"expectedAnswer":"time management","hint":"time management / financial hardship / peer pressure","starter":""},
+				  {"id":"p2","type":"MULTIPLE_CHOICE","topic":"support","instruction":"Chọn đáp án đúng.","prompt":"Should be filtered out.","blankCount":1,"expectedAnswer":"A","hint":"","starter":""},
+				  {"id":"p3","type":"SENTENCE_REWRITE","topic":"wish + past perfect","instruction":"Viết lại câu bắt đầu bằng \\"I wish...\\"","prompt":"I regret not checking my notes earlier.","blankCount":1,"expectedAnswer":"I wish I had checked my notes earlier.","hint":"Cấu trúc: wish + past perfect","starter":"I wish"}
+				]}
+				""";
+		String groqPayload = mapper.writeValueAsString(Map.of(
+				"choices", List.of(Map.of(
+						"finish_reason", "stop",
+						"message", Map.of("content", worksheetJson)))));
+
+		server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions"))
+				.andExpect(method(HttpMethod.POST))
+				.andExpect(content().string(containsString("time management")))
+				.andExpect(content().string(containsString("FILL_IN_THE_BLANK")))
+				.andExpect(content().string(containsString("SENTENCE_REWRITE")))
+				.andRespond(withSuccess(groqPayload, MediaType.APPLICATION_JSON));
+
+		var result = service.askAssistant(7L, 502L, new StudentAiAssistantRequest("__practice__", null));
+
+		assertEquals(99L, result.conversationId());
+		assertEquals("PRACTICE", result.questionType());
+		assertEquals("__practice__", result.questionId());
+		assertEquals(2, result.worksheet().questions().size());
+		assertEquals("FILL_IN_THE_BLANK", result.worksheet().questions().get(0).type());
+		assertTrue(result.worksheet().questions().get(0).prompt().contains("(time management / financial hardship / peer pressure)"));
+		assertEquals("time management / financial hardship / peer pressure", result.worksheet().questions().get(0).hint());
+		assertEquals("SENTENCE_REWRITE", result.worksheet().questions().get(1).type());
+		assertEquals("I wish", result.worksheet().questions().get(1).starter());
+		assertEquals("Cấu trúc: wish + past perfect", result.worksheet().questions().get(1).hint());
+		server.verify();
+		server.reset();
+
+		savedConv.updatePracticeWorksheet("""
+				{"title":"Ôn tập cá nhân hóa","questions":[
+				  {"id":"p1","type":"FILL_IN_THE_BLANK","topic":"time management","instruction":"Điền từ","prompt":"Effective ____ helps students balance study and rest.","options":{},"blankCount":1,"expectedAnswer":"time management"}
+				]}
+				""", now);
+		when(conversations.findByStudentIdAndAttemptIdAndQuestionId(7L, 9001L, "__practice__"))
+				.thenReturn(Optional.of(savedConv));
+
+		String evalJson = """
+				{"overallPerformance":"Bạn làm tốt phần từ vựng.","strongTopics":["time management"],"weakTopics":[],"suggestions":["Tiếp tục luyện viết câu."],
+				"items":[{"questionId":"p1","status":"correct","correctAnswer":"weekly","explanation":"Chính xác.","examples":["I follow a weekly schedule."]}]}
+				""";
+		String evalPayload = mapper.writeValueAsString(Map.of(
+				"choices", List.of(Map.of(
+						"finish_reason", "stop",
+						"message", Map.of("content", evalJson)))));
+
+		server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions"))
+				.andExpect(method(HttpMethod.POST))
+				.andRespond(withSuccess(evalPayload, MediaType.APPLICATION_JSON));
+
+		var evaluated = service.submitPracticeWorksheet(7L, 502L, new SubmitAiPracticeRequest(Map.of("p1", "weekly")));
+		assertEquals("correct", evaluated.evaluation().items().get(0).status());
+		assertEquals("weekly", evaluated.evaluation().submittedAnswers().get("p1"));
+		server.verify();
 	}
 
 	private static void setConversationId(StudentAiConversationEntity entity, long id) {
