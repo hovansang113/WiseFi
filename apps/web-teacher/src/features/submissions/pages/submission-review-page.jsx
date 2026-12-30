@@ -32,6 +32,10 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [correctionMode, setCorrectionMode] = useState(false)
+  const [correctionReason, setCorrectionReason] = useState('')
+  const [auditEntries, setAuditEntries] = useState([])
+  const [auditOpen, setAuditOpen] = useState(false)
+  const [auditLoading, setAuditLoading] = useState(false)
   const [reload, setReload] = useState(0)
 
   function acceptData(next) {
@@ -153,8 +157,9 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
         scores: Object.fromEntries(data.components.map((item) => [item.id, scores[item.id] === '' ? null : Number(scores[item.id])])),
         comments, suggestions: suggestions.map(({ id, resolution, editedText }) => ({ id, resolution, editedText })),
         markReviewed: false, confirmedComponentIds, feedbackConfirmed,
+        correctionReason,
       })
-      acceptData(next); setCorrectionMode(false); setNotice('Correction saved and visible to the student.')
+      acceptData(next); setCorrectionMode(false); setCorrectionReason(''); setNotice('Correction saved and visible to the student.')
     } catch (err) { setError(err.message || 'Could not save the correction.') } finally { setBusy(false) }
   }  function addComment(event) {
     event.preventDefault()
@@ -163,6 +168,16 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
     setComments((prev) => editingComment ? prev.map((item) => item.id === editingComment ? { ...item, text } : item) : [...prev, { id: crypto.randomUUID(), sentenceId: selected, text }])
     setFeedbackConfirmed(true)
     setCommentText(''); setEditingComment(null); setDirty(true); setNotice('Nhận xét đã thêm vào bản nháp. Nhấn Lưu nháp để lưu.')
+  }
+  async function toggleAudit() {
+    if (auditOpen) { setAuditOpen(false); return }
+    setAuditLoading(true)
+    try {
+      const audit = await submissionsApi.getReviewAudit(classId, assignmentId, attemptId)
+      setAuditEntries((audit.entries || []).filter((entry) => entry.reason))
+      setAuditOpen(true)
+    } catch (failure) { setError(failure.message || 'Could not load the audit trail.') }
+    finally { setAuditLoading(false) }
   }
   function addGeneralFeedback(event) {
     event.preventDefault()
@@ -279,10 +294,12 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
           <small>Nhận xét sẽ được lưu cùng kết quả và hiển thị cho học sinh sau khi phát hành.</small>
         </section>
         <footer className="review-footer">
-          {data.reviewStatus === 'sent' && !correctionMode ? <><p>Result released.</p><WiseFiButton variant="outline" onClick={() => { setCorrectionMode(true); setDirty(false) }}>Edit released result</WiseFiButton></> : data.mode !== 'exam' ? <p>Practice results are read-only.</p> : <>
+          {data.reviewStatus === 'sent' && !correctionMode ? <><p>Result released.</p><div className="review-actions"><WiseFiButton variant="outline" disabled={auditLoading} onClick={toggleAudit}>{auditLoading ? 'Loading audit…' : auditOpen ? 'Hide correction history' : 'View correction history'}</WiseFiButton><WiseFiButton variant="outline" onClick={() => { setCorrectionMode(true); setCorrectionReason(''); setDirty(false) }}>Edit Scores</WiseFiButton></div></> : data.mode !== 'exam' ? <p>Practice results are read-only.</p> : <>
             <p>{correctionMode ? 'Corrections are audited and keep the result released.' : dirty ? 'Unsaved changes.' : 'Changes are saved.'}</p>
+            {correctionMode && <label className="review-correction-reason">Reason for correction<textarea value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} maxLength={1000} rows={2} required disabled={busy} /></label>}
+            {auditOpen && <section className="review-audit-history" aria-label="Correction audit history"><h3>Correction history</h3>{auditEntries.length ? auditEntries.map((entry) => <article key={entry.id}><p><strong>{entry.target}</strong> · {new Date(entry.changedAt).toLocaleString()}</p><p>{entry.beforeValue == null ? '—' : JSON.stringify(entry.beforeValue)} → {entry.afterValue == null ? '—' : JSON.stringify(entry.afterValue)}</p>{entry.reason && <p>Reason: {entry.reason}</p>}<small>Teacher ID: {entry.teacherId} · Revision {entry.revision}</small></article>) : <p>No audit entries were recorded.</p>}</section>}
             <div className="review-actions">
-              {correctionMode ? <><WiseFiButton variant="outline" disabled={busy} onClick={() => { setCorrectionMode(false); setReload((n) => n + 1) }}>Cancel correction</WiseFiButton><WiseFiButton variant="primary" disabled={busy || invalidScore || incomplete} onClick={saveCorrection}>Save correction</WiseFiButton></> : <><WiseFiButton variant="outline" disabled={busy || invalidScore} onClick={() => save(false)}>{busy ? 'Saving…' : 'Save draft'}</WiseFiButton><WiseFiButton variant="primary" disabled={busy} onClick={publish}>{busy ? 'Checking…' : 'Approve & Release'}</WiseFiButton></>}
+              {correctionMode ? <><WiseFiButton variant="outline" disabled={busy} onClick={() => { setCorrectionMode(false); setCorrectionReason(''); setReload((n) => n + 1) }}>Cancel correction</WiseFiButton><WiseFiButton variant="primary" disabled={busy || invalidScore || incomplete || !correctionReason.trim()} onClick={saveCorrection}>Save correction</WiseFiButton></> : <><WiseFiButton variant="outline" disabled={busy || invalidScore} onClick={() => save(false)}>{busy ? 'Saving…' : 'Save draft'}</WiseFiButton><WiseFiButton variant="primary" disabled={busy} onClick={publish}>{busy ? 'Checking…' : 'Approve & Release'}</WiseFiButton></>}
             </div>
             {pending > 0 && <small>Resolve every AI feedback suggestion before release.</small>}
           </>}

@@ -95,6 +95,14 @@ public class AttemptEntity {
 				remainingSeconds);
 	}
 
+	public static AttemptEntity importedSubmission(long assignmentId, long classroomId, long studentId,
+			String answersJson, Instant submittedAt) {
+		AttemptEntity attempt = new AttemptEntity(assignmentId, classroomId, studentId, "submitted",
+				answersJson, 1, submittedAt, null, null);
+		attempt.submittedAt = submittedAt;
+		return attempt;
+	}
+
 	public static AttemptEntity start(
 			long assignmentId,
 			long classroomId,

@@ -64,6 +64,12 @@
 .review-error { padding: 10px; color: var(--color-text-danger); background: var(--color-bg-danger-soft); border-radius: 8px; margin-bottom: 12px; }
 .review-error button { text-decoration: underline; cursor: pointer; }
 .review-notice { margin-bottom: 12px; color: var(--color-text-teacher); }
+.review-correction-reason { display: grid; gap: 6px; margin: 12px 0; color: var(--color-text-secondary); font-size: 12px; }
+.review-correction-reason textarea { width: 100%; border: 1px solid var(--color-border-default); border-radius: 8px; padding: 10px; color: var(--color-text-primary); background: var(--color-bg-surface); }
+.review-audit-history { display: grid; gap: 8px; margin: 12px 0; }
+.review-audit-history h3 { font-size: 13px; font-weight: 700; }
+.review-audit-history article { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--color-border-default); border-radius: 8px; overflow-wrap: anywhere; }
+.review-audit-history article p,.review-audit-history article small { font-size: 12px; color: var(--color-text-secondary); }
 .review-message { padding: 32px; }
 .submission-review button:focus-visible,.submission-review textarea:focus-visible,.submission-review input:focus-visible { outline: 2px solid var(--color-text-teacher); outline-offset: 3px; }
 @media (max-width: 1023px) { .review-columns { grid-template-columns: minmax(0,1fr); } }

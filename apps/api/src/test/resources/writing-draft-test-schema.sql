@@ -173,6 +173,7 @@ CREATE TABLE submission_review_audit (
     before_value CLOB NULL,
     after_value CLOB NULL,
     changed_at TIMESTAMP(6) NOT NULL,
+    reason VARCHAR(1000) NULL,
     FOREIGN KEY (attempt_id) REFERENCES attempts(id),
     FOREIGN KEY (teacher_id) REFERENCES users(id)
 );
