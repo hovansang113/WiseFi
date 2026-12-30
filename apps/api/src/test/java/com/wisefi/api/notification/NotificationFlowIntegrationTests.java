@@ -1,10 +1,14 @@
 package com.wisefi.api.notification;
 
 import java.security.SecureRandom;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -206,8 +210,18 @@ class NotificationFlowIntegrationTests {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"score\":9.5}"))
 				.andExpect(status().isOk());
-		mvc.perform(post("/api/teacher/classes/" + classroomId + "/assignments/" + assignmentId
-						+ "/submissions/" + attemptId + "/release")
+		String reviewPath = "/api/teacher/classes/" + classroomId + "/assignments/" + assignmentId
+				+ "/submissions/" + attemptId;
+		String workspaceJson = mvc.perform(get(reviewPath + "/workspace")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String verifiedWorkspace = verifiedWorkspaceBody(workspaceJson, new BigDecimal("9.5"));
+		var savedWorkspace = mvc.perform(put(reviewPath + "/workspace")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken)
+						.contentType(MediaType.APPLICATION_JSON).content(verifiedWorkspace))
+				.andReturn();
+		assertEquals(200, savedWorkspace.getResponse().getStatus(), savedWorkspace.getResponse().getContentAsString());
+		mvc.perform(post(reviewPath + "/release")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + teacherToken))
 				.andExpect(status().isOk());
 
@@ -249,5 +263,58 @@ class NotificationFlowIntegrationTests {
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
 		return JsonPath.read(response, "$.accessToken");
+	}
+
+	private static String verifiedWorkspaceBody(String workspaceJson, BigDecimal desiredTotal) {
+		List<Map<String, Object>> components = JsonPath.read(workspaceJson, "$.components");
+		List<Map<String, Object>> suggestions = JsonPath.read(workspaceJson, "$.suggestions");
+		BigDecimal fixedTotal = BigDecimal.ZERO;
+		BigDecimal editableMaxTotal = BigDecimal.ZERO;
+		for (var component : components) {
+			BigDecimal maximum = new BigDecimal(component.get("maxScore").toString());
+			if (Boolean.TRUE.equals(component.get("editable"))) editableMaxTotal = editableMaxTotal.add(maximum);
+			else fixedTotal = fixedTotal.add(scoreValue(component, maximum));
+		}
+		BigDecimal targetTotal = desiredTotal.min(fixedTotal.add(editableMaxTotal)).max(fixedTotal);
+		BigDecimal editableTotal = targetTotal.subtract(fixedTotal);
+		var ids = new ArrayList<String>();
+		var scores = new StringBuilder("{");
+		BigDecimal allocated = BigDecimal.ZERO;
+		int editableIndex = 0;
+		int editableCount = (int) components.stream().filter(c -> Boolean.TRUE.equals(c.get("editable"))).count();
+		for (int i = 0; i < components.size(); i++) {
+			var component = components.get(i);
+			String id = component.get("id").toString();
+			BigDecimal maximum = new BigDecimal(component.get("maxScore").toString());
+			boolean editable = Boolean.TRUE.equals(component.get("editable"));
+			BigDecimal score;
+			if (!editable) score = scoreValue(component, maximum);
+			else {
+				score = editableIndex == editableCount - 1 ? editableTotal.subtract(allocated)
+						: maximum.multiply(editableTotal).divide(editableMaxTotal, 3, RoundingMode.HALF_UP);
+				allocated = allocated.add(score);
+				editableIndex++;
+			}
+			if (i > 0) scores.append(',');
+			scores.append('"').append(id).append("\":").append(score.toPlainString());
+			ids.add('"' + id + '"');
+		}
+		scores.append('}');
+		var resolutions = new StringBuilder("[");
+		for (int i = 0; i < suggestions.size(); i++) {
+			if (i > 0) resolutions.append(',');
+			resolutions.append("{\"id\":\"").append(suggestions.get(i).get("id"))
+					.append("\",\"resolution\":\"accepted\"}");
+		}
+		resolutions.append(']');
+		return "{\"version\":" + JsonPath.read(workspaceJson, "$.version") + ",\"scores\":" + scores
+				+ ",\"comments\":[],\"suggestions\":" + resolutions + ",\"markReviewed\":true"
+				+ ",\"confirmedComponentIds\":[" + String.join(",", ids) + "]"
+				+ ",\"feedbackConfirmed\":" + suggestions.isEmpty() + "}";
+	}
+
+	private static BigDecimal scoreValue(Map<String, Object> component, BigDecimal fallback) {
+		Object score = component.get("score") != null ? component.get("score") : component.get("aiScore");
+		return score == null ? fallback : new BigDecimal(score.toString());
 	}
 }

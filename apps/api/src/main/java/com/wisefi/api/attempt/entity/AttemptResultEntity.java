@@ -132,6 +132,12 @@ public class AttemptResultEntity {
 		this.reviewStatus = "sent";
 	}
 
+	public void correctPublishedScore(BigDecimal score, Instant now) {
+		if (!"sent".equals(this.reviewStatus)) throw new IllegalStateException("Only released results can be corrected.");
+		this.teacherScore = score;
+		this.reviewedAt = now;
+	}
+
 	public Long getAttemptId() {
 		return attemptId;
 	}

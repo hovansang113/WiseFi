@@ -49,25 +49,32 @@ public class ReviewWorkspaceService {
     public ReviewWorkspace get(long teacherId, long classId, long assignmentId, long attemptId) {
         var attempt = require(teacherId,classId,assignmentId,attemptId);
         var result = results.findById(attemptId).orElseThrow(() -> conflict("Bài nộp chưa có kết quả chấm."));
-        var saved = stored(attemptId);
-        if(saved != null) return withStatus(saved,result.getReviewStatus());
         var assignment=assignments.findById(assignmentId).orElseThrow();
         var exam=versions.findById(assignment.getExamVersionId()).orElseThrow();
-        var automatic=view.read(result);
-        var rawAnswers=mapper.readTree(attempt.getAnswers());
         var questions=mapper.readTree(exam.getQuestions());
-        var criteria=exam.getExamLayout()==null ? List.<String>of() : mapper.readValue(exam.getExamLayout(),ExamLayout.class).writingCriteriaOrEmpty();
+        var layout=exam.getExamLayout()==null ? null : mapper.readValue(exam.getExamLayout(),ExamLayout.class);
+        var automatic=view.read(result);
+        var saved = stored(attemptId);
+        if(saved != null) return withStatus(withStructure(saved,questions,layout,automatic),result.getReviewStatus());
+        var rawAnswers=mapper.readTree(attempt.getAnswers());
+        var criteria=layout==null ? List.<String>of() : layout.writingCriteriaOrEmpty();
         var answers=new ArrayList<Answer>();
         var definitions=new ArrayList<Definition>();
         var reviewKeys=new HashMap<String,String>();
         BigDecimal possible=BigDecimal.ZERO;
         int reviewNumber=0;
+        int questionNumber=0;
         for(var q:questions) {
+            questionNumber++;
             String id=q.path("id").asString(); String text=rawAnswers.path(id).asString("");
+            String topic=q.path("topic").asString("Tiếng Anh");
+            String type=q.path("type").asString("MULTIPLE_CHOICE");
             var item=automatic==null?null:automatic.details().items().get(id);
-            boolean writing="ESSAY".equals(q.path("type").asString()) || item!=null && "review".equals(item.status());
+            boolean writing=isWrittenQuestion(type);
             BigDecimal points=AutomaticGradingService.questionPoints(q); possible=possible.add(points);
-            answers.add(new Answer(id,q.path("prompt").asString(),q.path("options").path(text).asString(text),sentences(id,text)));
+            answers.add(new Answer(id,q.path("prompt").asString(),q.path("options").path(text).asString(text),
+                    sentences(id,text),sectionLabel(layout,questionNumber,topic),topic,item==null?"review":item.status(),
+                    type));
             String reviewKey=writing && !text.isBlank()?"item_"+(++reviewNumber):null;
             if(reviewKey!=null) reviewKeys.put(reviewKey,id);
             addDefinitions(definitions,id,q.path("prompt").asString(),points,writing,criteria,
@@ -76,7 +83,9 @@ public class ReviewWorkspaceService {
         if(questions.isEmpty()) {
             if(!rawAnswers.has("__writing")) throw conflict("Bài nộp cũ chưa có bản chụp nội dung gốc để duyệt an toàn.");
             String text=rawAnswers.path("__writing").asString("");
-            answers.add(new Answer("writing",exam.getInstructions(),text,sentences("writing",text)));
+            var writingItem=automatic==null?null:automatic.details().items().get("writing");
+            answers.add(new Answer("writing",exam.getInstructions(),text,sentences("writing",text),"Writing","Writing",
+                    writingItem==null?"review":writingItem.status(),"ESSAY"));
             possible=BigDecimal.ONE; reviewKeys.put("item_1","writing");
             addDefinitions(definitions,"writing","Bài viết",BigDecimal.ONE,true,criteria,text.isBlank()?"blank":"review","item_1",result.getItemResults());
         }
@@ -86,7 +95,7 @@ public class ReviewWorkspaceService {
             BigDecimal max=i==definitions.size()-1?BigDecimal.TEN.subtract(allocated):d.weight.multiply(BigDecimal.TEN).divide(possible,3,RoundingMode.DOWN);
             allocated=allocated.add(max);
             BigDecimal ai=d.ai==null?null:d.ai.multiply(max).divide(BigDecimal.TEN,3,RoundingMode.HALF_UP);
-            components.add(new Component(d.id,d.label,max,ai,ai,d.editable));
+            components.add(new Component(d.id,d.label,max,ai,ai,d.editable,!d.editable));
         }
         var suggestions=new ArrayList<Suggestion>();
         if(automatic!=null) for(int i=0;i<automatic.feedback().size();i++) {
@@ -101,7 +110,7 @@ public class ReviewWorkspaceService {
         BigDecimal legacyScore = result.getTeacherScore() != null && Set.of("approved", "sent").contains(result.getReviewStatus()) ? result.getTeacherScore() : null;
         return new ReviewWorkspace(0,result.getReviewStatus(),users.findById(attempt.getStudentId()).orElseThrow().getFullName(),
                 attempt.getSubmittedAt(),exam.getTitle(),assignment.getMode(),alertCount(attemptId),answers,components,suggestions,List.of(),total(components),
-                legacyScore,automatic==null?List.of():automatic.details().topics());
+                legacyScore,automatic==null?List.of():automatic.details().topics(),false);
     }
 
     private void addDefinitions(List<Definition> out,String id,String prompt,BigDecimal points,boolean writing,
@@ -112,9 +121,13 @@ public class ReviewWorkspaceService {
         var labels=criteria.isEmpty()?List.of("Bài viết"):criteria;
         var scores=details==null?mapper.missingNode():mapper.readTree(details).path("rubricScores").path(key==null?"":key);
         for(int i=0;i<labels.size();i++) {
-            BigDecimal ai="blank".equals(status)?BigDecimal.ZERO:scores.path(i).isNumber()?scores.path(i).decimalValue():null;
+            BigDecimal ai="blank".equals(status)?BigDecimal.ZERO:scores.path(i).isNumber()?scores.path(i).decimalValue():
+                    "correct".equals(status)?BigDecimal.TEN:"incorrect".equals(status)?BigDecimal.ZERO:null;
             out.add(new Definition(id+":criterion:"+i,labels.get(i),points.divide(BigDecimal.valueOf(labels.size()),12,RoundingMode.HALF_UP),ai,true));
         }
+    }
+    private boolean isWrittenQuestion(String type) {
+        return !Set.of("MULTIPLE_CHOICE","TRUE_FALSE").contains(type);
     }
     private record Definition(String id,String label,BigDecimal weight,BigDecimal ai,boolean editable) {}
 
@@ -130,51 +143,85 @@ public class ReviewWorkspaceService {
 
     @Transactional
     public ReviewWorkspace save(long teacherId,long classId,long assignmentId,long attemptId,SaveReviewWorkspaceRequest request) {
+        return saveInternal(teacherId,classId,assignmentId,attemptId,request,false);
+    }
+
+    @Transactional
+    public ReviewWorkspace correctAfterRelease(long teacherId,long classId,long assignmentId,long attemptId,SaveReviewWorkspaceRequest request) {
+        return saveInternal(teacherId,classId,assignmentId,attemptId,request,true);
+    }
+
+    private ReviewWorkspace saveInternal(long teacherId,long classId,long assignmentId,long attemptId,SaveReviewWorkspaceRequest request,boolean correction) {
         require(teacherId,classId,assignmentId,attemptId);
-        var result=results.findByIdWithLock(attemptId).orElseThrow(()->conflict("Chưa có kết quả chấm."));
-        if("sent".equals(result.getReviewStatus())) throw conflict("Kết quả đã công bố không thể chỉnh sửa.");
+        var result=results.findByIdWithLock(attemptId).orElseThrow(()->conflict("Grading result is missing."));
+        boolean released="sent".equals(result.getReviewStatus());
+        if(released != correction) throw conflict("Use the matching review or post-release correction operation.");
         var automatic = view.read(result);
-        if(!"ready".equals(result.getGradingStatus()) || automatic != null && "queued".equals(automatic.analysisStatus())) throw conflict("Vui lòng chờ AI hoàn tất trước khi lưu.");
+        if(!"ready".equals(result.getGradingStatus()) || automatic != null && "queued".equals(automatic.analysisStatus())) throw conflict("Wait for AI grading to finish before saving.");
         var current=get(teacherId,classId,assignmentId,attemptId);
-        if(!"exam".equals(current.mode())) throw conflict("Luồng duyệt áp dụng cho bài thi; kết quả ôn tập được công bố tự động.");
-        if(request.version()!=current.version()) throw conflict("Bài đã thay đổi. Tải lại trước khi lưu.");
+        if(!"exam".equals(current.mode())) throw conflict("This review workflow applies to exams only.");
+        if(request.version()!=current.version()) throw conflict("The submission changed. Reload before saving.");
         var known=new HashSet<String>(); var components=new ArrayList<Component>();
         for(var c:current.components()) {
             known.add(c.id()); var score=request.scores().containsKey(c.id())?request.scores().get(c.id()):c.score();
-            if(score!=null && (score.signum()<0 || score.compareTo(c.maxScore())>0 || score.stripTrailingZeros().scale()>3)) throw bad("Điểm phải trong giới hạn tiêu chí và tối đa 3 chữ số thập phân.");
-            if(!c.editable() && (score==null || c.score()==null || score.compareTo(c.score())!=0)) throw bad("Không thể sửa điểm câu được chấm tự động.");
-            components.add(new Component(c.id(),c.label(),c.maxScore(),c.aiScore(),score,c.editable()));
+            if(score!=null && (score.signum()<0 || score.compareTo(c.maxScore())>0 || score.stripTrailingZeros().scale()>3)) throw bad("Component score is outside its valid range.");
+            if(!c.editable() && (score==null || c.score()==null || score.compareTo(c.score())!=0)) throw bad("Automatically graded scores cannot be edited.");
+            components.add(new Component(c.id(),c.label(),c.maxScore(),c.aiScore(),score,c.editable(),request.confirmedComponentIds().contains(c.id())));
         }
-        if(!known.containsAll(request.scores().keySet())) throw bad("Tiêu chí không thuộc bài nộp.");
+        if(!known.containsAll(request.scores().keySet()) || !known.containsAll(request.confirmedComponentIds())) throw bad("A component does not belong to this submission.");
         var sentenceIds=new HashSet<String>(); current.answers().forEach(a->a.sentences().forEach(s->sentenceIds.add(s.id())));
         var commentIds=new HashSet<String>();
         for(var c:request.comments()) {
-            if(c==null || c.id()==null || c.id().isBlank() || c.id().length()>100 || !commentIds.add(c.id()) || !sentenceIds.contains(c.sentenceId()) || c.text()==null || c.text().isBlank() || c.text().length()>4000) throw bad("Nhận xét phải gắn với câu hợp lệ và dài tối đa 4000 ký tự.");
+            if(c==null || c.id()==null || c.id().isBlank() || c.id().length()>100 || !commentIds.add(c.id()) || c.sentenceId()!=null && !sentenceIds.contains(c.sentenceId()) || c.text()==null || c.text().isBlank() || c.text().length()>4000) throw bad("Comments must use a valid sentence anchor when provided and be at most 4000 characters.");
         }
         var resolutions=new HashMap<String,SaveReviewWorkspaceRequest.Resolution>();
-        for(var r:request.suggestions()) if(r==null || resolutions.put(r.id(),r)!=null) throw bad("Gợi ý bị trùng.");
+        for(var r:request.suggestions()) if(r==null || resolutions.put(r.id(),r)!=null) throw bad("Duplicate AI suggestion resolution.");
         var suggestions=new ArrayList<Suggestion>();
         for(var s:current.suggestions()) {
-            var r=resolutions.remove(s.id()); if(r==null) throw bad("Thiếu trạng thái gợi ý AI.");
-            if(!Set.of("pending","accepted","edited","rejected").contains(r.resolution())) throw bad("Trạng thái gợi ý không hợp lệ.");
-            if("edited".equals(r.resolution()) && (r.editedText()==null || r.editedText().isBlank() || r.editedText().length()>4000)) throw bad("Nhập nội dung gợi ý đã sửa (tối đa 4000 ký tự).");
+            var r=resolutions.remove(s.id()); if(r==null) throw bad("Missing AI suggestion resolution.");
+            if(!Set.of("pending","accepted","edited","rejected").contains(r.resolution())) throw bad("Invalid AI suggestion resolution.");
+            if("edited".equals(r.resolution()) && (r.editedText()!=null && r.editedText().length()>4000 || correction && (r.editedText()==null || r.editedText().isBlank()))) throw bad("Edited feedback is invalid or exceeds 4000 characters.");
             suggestions.add(new Suggestion(s.id(),s.topic(),s.observation(),s.recommendation(),s.sentenceId(),r.resolution(),"edited".equals(r.resolution())?r.editedText():null));
         }
-        if(!resolutions.isEmpty()) throw bad("Gợi ý không thuộc bài nộp.");
+        if(!resolutions.isEmpty()) throw bad("An AI suggestion does not belong to this submission.");
         int pending=(int)suggestions.stream().filter(s->"pending".equals(s.resolution())).count();
         BigDecimal total=total(components);
-        if(request.markReviewed() && (total==null || pending>0)) throw bad("Cần nhập đủ điểm và xử lý các gợi ý trước khi duyệt.");
+        boolean allConfirmed=components.stream().allMatch(c->validScore(c) && c.confirmed());
+        if(request.markReviewed() && (total==null || !allConfirmed || pending>0 || suggestions.isEmpty() && request.comments().isEmpty() && !request.feedbackConfirmed())) throw bad("Confirm every component score and finish feedback review before release.");
+        if(correction && request.markReviewed()) throw bad("A post-release correction cannot change release state.");
+        if(correction && total==null) throw bad("A post-release correction must keep every component score valid.");
         long revision=current.version()+1; Instant now=Instant.now();
-        var next=new ReviewWorkspace(revision,request.markReviewed()?"approved":"pending_review",current.studentName(),current.submittedAt(),current.assignmentTitle(),current.mode(),current.proctorAlertCount(),current.answers(),components,suggestions,List.copyOf(request.comments()),total,null,current.topicAnalysis());
+        String nextStatus=correction?"sent":request.markReviewed()?"approved":"pending_review";
+        var next=new ReviewWorkspace(revision,nextStatus,current.studentName(),current.submittedAt(),current.assignmentTitle(),current.mode(),current.proctorAlertCount(),current.answers(),components,suggestions,List.copyOf(request.comments()),total,null,current.topicAnalysis(),request.feedbackConfirmed());
         auditChanges(attemptId,teacherId,revision,current,next,now);
         if(current.version()==0) jdbc.update("insert into submission_review_workspaces(attempt_id,revision,pending_count,workspace_data,updated_at) values(?,?,?,?,?)",attemptId,revision,pending,mapper.writeValueAsString(next),Timestamp.from(now));
         else jdbc.update("update submission_review_workspaces set revision=?,pending_count=?,workspace_data=?,updated_at=? where attempt_id=?",revision,pending,mapper.writeValueAsString(next),Timestamp.from(now),attemptId);
-        if(request.markReviewed()) result.approve(total,now); else result.resetTeacherReview();
+        if(correction) result.correctPublishedScore(total,now);
+        else if(request.markReviewed()) result.approve(total,now); else result.resetTeacherReview();
         return next;
     }
 
+    @Transactional(readOnly=true)
+    public Verification verifyForRelease(long teacherId,long classId,long assignmentId,long attemptId) {
+        var workspace=get(teacherId,classId,assignmentId,attemptId);
+        for(var component:workspace.components()) {
+            if(!validScore(component)) return new Verification(false,component.id(),component.label()+" — enter a valid score before release.");
+            if(!component.confirmed()) return new Verification(false,component.id(),component.label()+" — confirm this component score before release.");
+        }
+        for(var suggestion:workspace.suggestions()) {
+            if("pending".equals(suggestion.resolution())) return new Verification(false,"suggestion:"+suggestion.id(),suggestion.topic()+" — resolve this AI feedback suggestion before release.");
+            if("edited".equals(suggestion.resolution()) && (suggestion.editedText()==null || suggestion.editedText().isBlank())) return new Verification(false,"suggestion:"+suggestion.id(),suggestion.topic()+" — enter the edited feedback before release.");
+        }
+        if(workspace.suggestions().isEmpty() && workspace.comments().isEmpty() && !workspace.feedbackConfirmed()) return new Verification(false,"feedback-empty","Add a teacher comment or confirm the feedback section is empty before release.");
+        if(workspace.components().isEmpty()) return new Verification(false,"components","This submission has no score components to confirm.");
+        return new Verification(true,null,null);
+    }
+    public record Verification(boolean verified,String firstIncompleteId,String message) {}
+    private static boolean validScore(Component c) { return c.score()!=null && c.maxScore()!=null && c.score().signum()>=0 && c.score().compareTo(c.maxScore())<=0; }
     private void auditChanges(long attempt,long teacher,long revision,ReviewWorkspace before,ReviewWorkspace after,Instant now) {
         for(int i=0;i<before.components().size();i++) audit(attempt,teacher,revision,"score:"+before.components().get(i).id(),before.components().get(i).score(),after.components().get(i).score(),now);
+        audit(attempt,teacher,revision,"component-confirmations",before.components().stream().map(Component::confirmed).toList(),after.components().stream().map(Component::confirmed).toList(),now);
+        audit(attempt,teacher,revision,"feedback-confirmed",before.feedbackConfirmed(),after.feedbackConfirmed(),now);
         var old=new HashMap<String,Comment>(); before.comments().forEach(c->old.put(c.id(),c));
         for(var c:after.comments()) audit(attempt,teacher,revision,"comment:"+c.id(),old.remove(c.id()),c,now);
         old.values().forEach(c->audit(attempt,teacher,revision,"comment:"+c.id(),c,null,now));
@@ -200,8 +247,51 @@ public class ReviewWorkspaceService {
     private ReviewWorkspace stored(long id) {
         return jdbc.query("select workspace_data from submission_review_workspaces where attempt_id=?",(rs,n)->mapper.readValue(rs.getString(1),ReviewWorkspace.class),id).stream().findFirst().orElse(null);
     }
+    private ReviewWorkspace withStructure(ReviewWorkspace workspace, JsonNode questions, ExamLayout layout,
+            com.wisefi.api.grading.dto.AutomaticResult automatic) {
+        var hydratedAnswers=workspace.answers().stream().map(answer -> {
+            if (answer.section()!=null && answer.topic()!=null && answer.status()!=null && answer.type()!=null) return answer;
+            int number=0;
+            for (var question:questions) {
+                number++;
+                if (answer.id().equals(question.path("id").asString())) {
+                    String topic=question.path("topic").asString("Tiếng Anh");
+                    var item=automatic==null || automatic.details()==null ? null : automatic.details().items().get(answer.id());
+                    return new Answer(answer.id(),answer.prompt(),answer.text(),answer.sentences(),
+                            sectionLabel(layout,number,topic),topic,item==null?answer.status():item.status(),
+                            question.path("type").asString("MULTIPLE_CHOICE"));
+                }
+            }
+            var item=automatic==null || automatic.details()==null ? null : automatic.details().items().get(answer.id());
+            return new Answer(answer.id(),answer.prompt(),answer.text(),answer.sentences(),"Writing","Writing",
+                    item==null?answer.status():item.status(),answer.type()==null?"ESSAY":answer.type());
+        }).toList();
+        var components=workspace.components().stream().map(component -> {
+            String questionId=component.id().split(":criterion:",2)[0];
+            boolean written=false;
+            for (var question:questions) {
+                if (questionId.equals(question.path("id").asString())) {
+                    written=isWrittenQuestion(question.path("type").asString("MULTIPLE_CHOICE"));
+                    break;
+                }
+            }
+            if (questionId.equals("writing")) written=true;
+            return new Component(component.id(),component.label(),component.maxScore(),component.aiScore(),component.score(),
+                    written,component.confirmed() || !written);
+        }).toList();
+        return new ReviewWorkspace(workspace.version(),workspace.reviewStatus(),workspace.studentName(),workspace.submittedAt(),
+                workspace.assignmentTitle(),workspace.mode(),workspace.proctorAlertCount(),hydratedAnswers,components,
+                workspace.suggestions(),workspace.comments(),workspace.totalScore(),workspace.legacyTeacherScore(),
+                workspace.topicAnalysis(),workspace.feedbackConfirmed());
+    }
+    private String sectionLabel(ExamLayout layout, int questionNumber, String fallback) {
+        if (layout==null || layout.sections()==null) return fallback;
+        return layout.sections().stream()
+                .filter(section -> questionNumber>=section.firstQuestion() && questionNumber<=section.lastQuestion())
+                .map(section -> section.part() + " · " + section.title()).findFirst().orElse(fallback);
+    }
     private ReviewWorkspace withStatus(ReviewWorkspace w,String status) {
-        return new ReviewWorkspace(w.version(),status,w.studentName(),w.submittedAt(),w.assignmentTitle(),w.mode(),w.proctorAlertCount(),w.answers(),w.components(),w.suggestions(),w.comments(),w.totalScore(),w.legacyTeacherScore(),w.topicAnalysis());
+        return new ReviewWorkspace(w.version(),status,w.studentName(),w.submittedAt(),w.assignmentTitle(),w.mode(),w.proctorAlertCount(),w.answers(),w.components(),w.suggestions(),w.comments(),w.totalScore(),w.legacyTeacherScore(),w.topicAnalysis(),w.feedbackConfirmed());
     }
     public static BigDecimal total(List<Component> components) {
         if(components.isEmpty() || components.stream().anyMatch(c->c.score()==null)) return null;

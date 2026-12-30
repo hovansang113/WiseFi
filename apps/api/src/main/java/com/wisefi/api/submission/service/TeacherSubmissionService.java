@@ -275,7 +275,7 @@ public class TeacherSubmissionService {
 	}
 
 	static boolean canRelease(int totalCount, int aiProcessingCount, int pendingReviewCount, int approvedCount) {
-		return totalCount > 0 && aiProcessingCount == 0 && pendingReviewCount == 0 && approvedCount > 0;
+		return totalCount > 0 && aiProcessingCount + pendingReviewCount + approvedCount > 0;
 	}
 
 	private static String resolveOverviewStatus(AssignmentOverviewRow row) {

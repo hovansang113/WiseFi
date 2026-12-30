@@ -6,3 +6,4 @@
 - [Exam eye detection](features/exam-eye-detection.md)
 - [Teacher management of issued assignments](features/teacher-assignment-management.md)
 - [Teacher AI submission review](features/teacher-ai-submission-review.md)
+- [Verified score and feedback release](features/verified-score-feedback-release.md)

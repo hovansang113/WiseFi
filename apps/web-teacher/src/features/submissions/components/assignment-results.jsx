@@ -6,7 +6,7 @@ import { ExportScoresModal } from '../../progress/components/export-scores-modal
 
 const formatScore = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
-export function AssignmentResults({ classId, assignment, assignments, onSelectAssignment }) {
+export function AssignmentResults({ classId, assignment, assignments, onSelectAssignment, onOpenReview }) {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
@@ -51,6 +51,9 @@ export function AssignmentResults({ classId, assignment, assignments, onSelectAs
         </label>
         {assignmentId && (
           <div className="flex flex-wrap items-center gap-2">
+            <WiseFiButton variant="primary" onClick={onOpenReview}>
+              Mở review bài nộp →
+            </WiseFiButton>
             <WiseFiButton variant="outline" onClick={() => setExportOpen(true)}>
               Xuất bảng điểm
             </WiseFiButton>

@@ -11,14 +11,14 @@ const STATUS_FILTERS = [
   { id: 'pending_review', label: 'Chờ duyệt', countKey: 'pendingReview' },
   { id: 'flagged_for_review', label: 'Cần xem lại', countKey: 'flaggedForReview' },
   { id: 'approved', label: 'Đã duyệt', countKey: 'approved' },
-  { id: 'sent', label: 'Đã gửi', countKey: 'sent' },
+  { id: 'sent', label: 'Released', countKey: 'sent' },
 ]
 
 const REVIEW_BADGE_MAP = {
   ai_processing: { tone: 'gray', label: 'Đang xử lý AI' },
   pending_review: { tone: 'amber', label: 'Chờ duyệt' },
   approved: { tone: 'blue', label: 'Đã duyệt' },
-  sent: { tone: 'green', label: 'Đã gửi' },
+  sent: { tone: 'green', label: 'Released' },
 }
 
 const PROCTOR_TONE_MAP = {
@@ -70,6 +70,7 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
   const [reloadTick, setReloadTick] = useState(0)
   const [publishing, setPublishing] = useState(false)
   const [publishError, setPublishError] = useState(false)
+  const [publishResult, setPublishResult] = useState(null)
   const [exportOpen, setExportOpen] = useState(false)
 
   function refreshSubmissions() {
@@ -80,7 +81,7 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
     setPublishing(true)
     setPublishError(false)
     try {
-      await submissionsApi.releaseApprovedExamResults(classId, assignmentId)
+      const result = await submissionsApi.releaseApprovedExamResults(classId, assignmentId); setPublishResult(result)
       refreshSubmissions()
     } catch {
       setPublishError(true)
@@ -154,6 +155,7 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
         Tín hiệu giám sát khi làm bài chỉ dùng để giáo viên tham khảo, không ảnh hưởng điểm số.
       </div>
 
+      {publishResult && <p role="status" className="text-sm text-[var(--color-text-secondary)]">Released {publishResult.releasedCount} reviewed submissions. {publishResult.skippedCount > 0 ? `${publishResult.skippedCount} remain pending review.` : "No unfinished submissions were skipped."}</p>}
       {publishError && <p role="alert" className="text-sm text-red-700">Không công bố được kết quả. Vui lòng thử lại.</p>}
       {assignment.mode === 'exam' && canReleaseResults && (
         <section
@@ -162,7 +164,7 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
         >
           <div className="flex flex-col gap-1">
             <h2 className="text-[15px] font-semibold text-[var(--color-text-primary)]">
-              Tất cả bài nộp đã được duyệt ({counts.approved}/{counts.all} chờ gửi)
+              Release all fully verified submissions
             </h2>
             <p className="text-[13px] text-[var(--color-text-secondary)]">
               Học sinh sẽ thấy điểm và nhận xét sau khi bạn công bố kết quả cho cả lớp.
@@ -174,7 +176,7 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
             className="shrink-0 self-start sm:self-auto"
             onClick={publishAll}
           >
-            {publishing ? 'Đang công bố…' : 'Công bố kết quả cho cả lớp →'}
+            {publishing ? 'Releasing…' : 'Release All Reviewed →'}
           </WiseFiButton>
         </section>
       )}
