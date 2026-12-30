@@ -26,6 +26,7 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
   const [editingComment, setEditingComment] = useState(null)
   const [generalFeedbackText, setGeneralFeedbackText] = useState('')
   const [editingGeneralComment, setEditingGeneralComment] = useState(null)
+  const [generalFeedbackOpen, setGeneralFeedbackOpen] = useState(false)
   const [activeAnswer, setActiveAnswer] = useState('all')
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -47,6 +48,7 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
     setSuggestions(next.suggestions || [])
     setGeneralFeedbackText('')
     setEditingGeneralComment(null)
+    setGeneralFeedbackOpen(false)
     setDirty(false)
   }
   useEffect(() => {
@@ -188,6 +190,7 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
       : [...prev, { id: crypto.randomUUID(), sentenceId: null, text }])
     setGeneralFeedbackText('')
     setEditingGeneralComment(null)
+    setGeneralFeedbackOpen(false)
     setFeedbackConfirmed(true)
     setDirty(true)
     setNotice('Đã thêm nhận xét chung vào bản nháp.')
@@ -233,9 +236,9 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
             <div className="review-answer-result"><WiseFiBadge tone={result.tone}>{result.label}</WiseFiBadge><strong>Điểm: {displayScore(answerScore)} / {displayScore(answerMaxScore)}</strong></div>
           </div>
           <div className="review-prompt"><strong>Đề bài</strong><p>{answer.prompt}</p></div>
-          <div className="review-original"><strong className="review-answer-label">Đáp án học sinh</strong>{answer.sentences.length ? answer.sentences.map((sentence) => {
+          <div className="review-original"><div className="review-original-heading"><strong className="review-answer-label">Đáp án học sinh</strong><span>Chọn câu trả lời để thêm nhận xét riêng</span></div>{answer.sentences.length ? answer.sentences.map((sentence) => {
             const linked = suggestions.filter((item) => item.sentenceId === sentence.id)
-            return <div key={sentence.id} className="review-sentence-wrap"><button type="button" className={`review-sentence ${selected === sentence.id ? 'selected' : ''} ${linked.some((item) => item.resolution === 'pending') ? 'flagged' : ''}`} onClick={() => { setSelected(sentence.id); setEditingComment(null); setCommentText('') }} aria-pressed={selected === sentence.id} aria-label={`Câu ${sentence.number}: ${sentence.text}`}><span className="review-number">{sentence.number}</span><span>{sentence.text}</span></button>
+            return <div key={sentence.id} className="review-sentence-wrap"><button type="button" className={`review-sentence ${selected === sentence.id ? 'selected' : ''} ${linked.some((item) => item.resolution === 'pending') ? 'flagged' : ''}`} onClick={() => { setSelected(sentence.id); setEditingComment(null); setCommentText('') }} aria-pressed={selected === sentence.id} aria-label={`${selected === sentence.id ? 'Đang chọn để nhận xét' : 'Chọn để nhận xét'}, câu ${sentence.number}: ${sentence.text}`}><span className="review-number">{sentence.number}</span><span className="review-sentence-text">{sentence.text}</span><span className="review-sentence-action">{selected === sentence.id ? 'Đang chọn' : 'Thêm nhận xét'}</span></button>
               {linked.map((item) => <p className="review-annotation" key={item.id}>{item.topic}: {item.observation}</p>)}
               {comments.filter((item) => item.sentenceId === sentence.id).map((item) => <div className="review-comment" key={item.id}><p>{item.text}</p>{!readOnly && <div><button type="button" disabled={busy} onClick={() => { setSelected(sentence.id); setCommentText(item.text); setEditingComment(item.id) }}>Sửa</button><button type="button" disabled={busy} onClick={() => removeComment(item.id)}>Xóa</button></div>}</div>)}
             </div>
@@ -251,13 +254,20 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
           {criteriaSections.map((section) => {
             const sectionItems = section.groups.flatMap((group) => group.items)
             const sectionIds = sectionItems.map(({ item }) => item.id)
+            const sectionQuestionCount = new Set(sectionItems.map(({ answer }) => answer?.id).filter(Boolean)).size
             const allConfirmed = sectionItems.every(({ item }) => confirmedComponentIds.includes(item.id))
             const canConfirm = sectionItems.length > 0 && sectionItems.every(({ item }) => {
               const value = scores[item.id]
               return value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= Number(item.maxScore)
             })
             return <section className="review-criteria-group" key={section.section}>
-            <header className="review-criteria-section-header"><strong>{section.section}</strong><div className="review-criteria-section-actions"><small>{sectionItems.filter(({ item }) => confirmedComponentIds.includes(item.id)).length}/{sectionItems.length} điểm đã xác nhận</small><button type="button" disabled={readOnly || busy || !canConfirm} onClick={() => { setConfirmedComponentIds((prev) => allConfirmed ? prev.filter((id) => !sectionIds.includes(id)) : [...new Set([...prev, ...sectionIds])]); setDirty(true) }}>{allConfirmed ? 'Bỏ xác nhận phần' : activeAnswer === 'all' ? 'Xác nhận cả phần' : 'Xác nhận câu này'}</button></div></header>
+            <header className="review-criteria-section-header">
+              <strong>{section.section}</strong>
+              <div className="review-criteria-section-actions">
+                <small>{sectionQuestionCount} câu · {sectionItems.filter(({ item }) => confirmedComponentIds.includes(item.id)).length}/{sectionItems.length} điểm đã xác nhận</small>
+                <button className={allConfirmed ? 'is-confirmed' : ''} type="button" disabled={readOnly || busy || !canConfirm} aria-pressed={allConfirmed} onClick={() => { setConfirmedComponentIds((prev) => allConfirmed ? prev.filter((id) => !sectionIds.includes(id)) : [...new Set([...prev, ...sectionIds])]); setDirty(true) }}>{allConfirmed ? 'Bỏ xác nhận phần' : 'Xác nhận tất cả điểm'}</button>
+              </div>
+            </header>
             {section.groups.map((group) => <div className="review-criteria-topic" key={group.topic}><h3>{group.topic}</h3>
             {group.items.map(({ item, answer, answerIndex }) => {
               const rubricCriterion = item.id.includes(':criterion:')
@@ -279,17 +289,17 @@ export function SubmissionReviewPage({ classId, assignmentId, attemptId, onBack,
         {invalidScore && <p className="review-error" role="alert">Điểm phải từ 0 đến điểm tối đa của tiêu chí.</p>}
         <div className="review-heading review-section-heading"><h2>Gợi ý sửa lỗi</h2><WiseFiBadge tone={pending ? 'amber' : 'green'}>{pending ? `${pending} cần duyệt` : 'Đã xử lý'}</WiseFiBadge></div>
         {!suggestions.length && <div id="release-item-feedback-empty" tabIndex="-1"><p>AI chưa tạo được gợi ý cho bài này.</p>{comments.length === 0 ? <label><input type="checkbox" checked={feedbackConfirmed} disabled={readOnly || busy} onChange={(event) => { setFeedbackConfirmed(event.target.checked); setDirty(true) }} /> Xác nhận để trống phần feedback</label> : <p role="status">Nhận xét của giáo viên sẽ thay cho gợi ý AI.</p>}</div>}
-        {suggestions.map((item) => <article className="review-suggestion" tabIndex="-1" id={`release-item-suggestion:${item.id}`} key={item.id}><div className="review-heading"><WiseFiBadge tone={item.resolution === 'pending' ? 'amber' : 'green'}>{item.topic}</WiseFiBadge><small>{({ pending: 'Cần giáo viên duyệt', accepted: 'Chấp nhận', edited: 'Đã sửa', rejected: 'Bỏ qua' })[item.resolution]}</small></div><blockquote>{item.observation}</blockquote><strong>Đề xuất sửa</strong><p>{item.recommendation}</p>{item.resolution === 'edited' && <label className="review-edit-suggestion">Nội dung chỉnh sửa<textarea rows={3} maxLength={2000} value={item.editedText || ''} disabled={readOnly || busy} onChange={(event) => resolve(item.id, 'edited', event.target.value)} /></label>}{!readOnly && <div className="review-actions"><WiseFiButton disabled={busy} variant="soft" onClick={() => resolve(item.id, 'accepted')}>Chấp nhận</WiseFiButton><WiseFiButton disabled={busy} variant="outline" onClick={() => resolve(item.id, 'edited', item.editedText || item.recommendation)}>Sửa</WiseFiButton><WiseFiButton disabled={busy} variant="outline" onClick={() => resolve(item.id, 'rejected')}>Bỏ qua</WiseFiButton></div>}</article>)}
+        {suggestions.map((item) => <article className="review-suggestion" tabIndex="-1" id={`release-item-suggestion:${item.id}`} key={item.id}><div className="review-heading"><WiseFiBadge tone={item.resolution === 'pending' ? 'amber' : 'green'}>{item.topic}</WiseFiBadge><small>{({ pending: 'Cần giáo viên duyệt', accepted: 'Chấp nhận', edited: 'Đã chỉnh sửa', rejected: 'Bỏ qua' })[item.resolution]}</small></div><blockquote>{item.observation}</blockquote><strong>Đề xuất từ AI</strong><p>{item.recommendation}</p>{item.resolution === 'edited' && <label className="review-edit-suggestion">Nội dung giáo viên chỉnh sửa<textarea rows={3} maxLength={2000} value={item.editedText || ''} disabled={readOnly || busy} onChange={(event) => resolve(item.id, 'edited', event.target.value)} /></label>}{!readOnly && <div className="review-actions"><WiseFiButton disabled={busy} variant="soft" onClick={() => resolve(item.id, 'accepted')}>Chấp nhận gợi ý</WiseFiButton><WiseFiButton disabled={busy} variant="outline" onClick={() => resolve(item.id, 'edited', item.editedText || item.recommendation)}>{item.resolution === 'edited' ? 'Tiếp tục chỉnh sửa' : 'Chỉnh sửa gợi ý AI'}</WiseFiButton><WiseFiButton disabled={busy} variant="outline" onClick={() => resolve(item.id, 'rejected')}>Bỏ qua</WiseFiButton></div>}</article>)}
         <section className="review-general-feedback" aria-label="Nhận xét chung của giáo viên">
-          <h3>Nhận xét thêm của giáo viên</h3>
+          <div className="review-general-feedback-heading"><div><h3>Nhận xét chung của giáo viên</h3><p>Có thể bổ sung nhận xét ngoài các gợi ý của AI.</p></div>{!readOnly && <WiseFiButton variant="primary" disabled={busy} onClick={() => { setEditingGeneralComment(null); setGeneralFeedbackText(''); setGeneralFeedbackOpen((open) => !open) }}>{generalFeedbackOpen ? 'Đóng biểu mẫu' : '＋ Bổ sung nhận xét'}</WiseFiButton>}</div>
           {generalComments.map((item) => <article className="review-general-comment" key={item.id}>
             <p>{item.text}</p>
-            {!readOnly && <div className="review-actions"><WiseFiButton variant="outline" disabled={busy} onClick={() => { setGeneralFeedbackText(item.text); setEditingGeneralComment(item.id) }}>Sửa</WiseFiButton><WiseFiButton variant="outline" disabled={busy} onClick={() => removeComment(item.id)}>Xóa</WiseFiButton></div>}
+            {!readOnly && <div className="review-actions"><WiseFiButton variant="outline" disabled={busy} onClick={() => { setGeneralFeedbackText(item.text); setEditingGeneralComment(item.id); setGeneralFeedbackOpen(true) }}>Chỉnh sửa nhận xét</WiseFiButton><WiseFiButton variant="outline" disabled={busy} onClick={() => removeComment(item.id)}>Xóa</WiseFiButton></div>}
           </article>)}
-          {!readOnly && <form onSubmit={addGeneralFeedback}>
-            <label htmlFor="general-review-comment">{editingGeneralComment ? 'Sửa nhận xét chung' : 'Thêm nhận xét chung'}</label>
+          {!readOnly && generalFeedbackOpen && <form onSubmit={addGeneralFeedback}>
+            <label htmlFor="general-review-comment">{editingGeneralComment ? 'Chỉnh sửa nhận xét chung' : 'Nhận xét bổ sung'}</label>
             <textarea id="general-review-comment" value={generalFeedbackText} onChange={(event) => setGeneralFeedbackText(event.target.value)} maxLength={4000} rows={3} disabled={busy} />
-            <WiseFiButton type="submit" disabled={busy || !generalFeedbackText.trim()}>{editingGeneralComment ? 'Cập nhật nhận xét' : 'Thêm nhận xét'}</WiseFiButton>
+            <div className="review-actions"><WiseFiButton type="submit" variant="primary" disabled={busy || !generalFeedbackText.trim()}>{editingGeneralComment ? 'Lưu chỉnh sửa' : 'Thêm nhận xét'}</WiseFiButton><WiseFiButton type="button" variant="outline" disabled={busy} onClick={() => { setGeneralFeedbackOpen(false); setGeneralFeedbackText(''); setEditingGeneralComment(null) }}>Hủy</WiseFiButton></div>
           </form>}
           <small>Nhận xét sẽ được lưu cùng kết quả và hiển thị cho học sinh sau khi phát hành.</small>
         </section>
