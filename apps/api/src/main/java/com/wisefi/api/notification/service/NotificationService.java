@@ -207,6 +207,23 @@ public class NotificationService {
 		}
 	}
 
+	@Transactional
+	public void notifyResultUpdated(long attemptId, long revision) {
+		List<AttemptRecipientRow> recipients = context.findAttemptsByIds(List.of(attemptId));
+		if (recipients.isEmpty()) return;
+		AttemptRecipientRow recipient = recipients.getFirst();
+		AssignmentContextRow assignment = context.findAssignmentContext(recipient.assignmentId()).orElse(null);
+		if (assignment == null) return;
+		String classroomCode = NotificationContextRepository.extractClassroomCode(
+				assignment.classroomRawName(), assignment.classroomId());
+		NotificationMetadata metadata = new NotificationMetadata(assignment.teacherName(), assignment.assignmentTitle(),
+				null, assignment.assignmentId(), attemptId, assignment.classroomId(), classroomCode, assignment.dueAt());
+		String dedupeKey = NotificationType.RESULT_UPDATED.name() + ":" + recipient.studentId() + ":" + attemptId + ":" + revision;
+		saveDeduplicated(recipient.studentId(), "student", NotificationType.RESULT_UPDATED,
+				"Your result was updated", "Your teacher updated the results for " + assignment.assignmentTitle(),
+				metadata, "/assignments/" + assignment.assignmentId() + "/results", dedupeKey, Instant.now(clock));
+	}
+
 	/**
 	 * AC4: AI completes grading a batch of submissions -> teacher receives:
 	 * "[Count] submissions are ready for review" with link to pending review list.

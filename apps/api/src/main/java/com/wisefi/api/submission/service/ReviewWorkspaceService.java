@@ -15,9 +15,11 @@ import com.wisefi.api.grading.service.AutomaticResultView;
 import com.wisefi.api.grading.service.AutomaticGradingService;
 import com.wisefi.api.submission.dto.request.SaveReviewWorkspaceRequest;
 import com.wisefi.api.submission.dto.response.ReviewWorkspace;
+import com.wisefi.api.submission.dto.response.ReviewAuditResponse;
 import com.wisefi.api.submission.dto.response.ReviewWorkspace.*;
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository;
 import com.wisefi.api.user.repository.UserRepository;
+import com.wisefi.api.notification.service.NotificationService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,12 +39,22 @@ public class ReviewWorkspaceService {
     private final AutomaticResultView view;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final NotificationService notifications;
 
     public ReviewWorkspaceService(TeacherSubmissionRepository submissions, AttemptRepository attempts,
             AttemptResultRepository results, AssignmentRepository assignments, ExamVersionRepository versions,
             UserRepository users, AutomaticResultView view, JdbcTemplate jdbc, ObjectMapper mapper) {
+        this(submissions, attempts, results, assignments, versions, users, view, jdbc, mapper, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ReviewWorkspaceService(TeacherSubmissionRepository submissions, AttemptRepository attempts,
+            AttemptResultRepository results, AssignmentRepository assignments, ExamVersionRepository versions,
+            UserRepository users, AutomaticResultView view, JdbcTemplate jdbc, ObjectMapper mapper,
+            NotificationService notifications) {
         this.submissions=submissions; this.attempts=attempts; this.results=results; this.assignments=assignments;
         this.versions=versions; this.users=users; this.view=view; this.jdbc=jdbc; this.mapper=mapper;
+        this.notifications=notifications;
     }
 
     @Transactional(readOnly=true)
@@ -190,14 +202,25 @@ public class ReviewWorkspaceService {
         if(request.markReviewed() && (total==null || !allConfirmed || pending>0 || suggestions.isEmpty() && request.comments().isEmpty() && !request.feedbackConfirmed())) throw bad("Confirm every component score and finish feedback review before release.");
         if(correction && request.markReviewed()) throw bad("A post-release correction cannot change release state.");
         if(correction && total==null) throw bad("A post-release correction must keep every component score valid.");
+        if(correction && (request.correctionReason()==null || request.correctionReason().isBlank())) throw bad("A reason is required for a post-release correction.");
+        boolean changed = components.stream().anyMatch(next -> current.components().stream()
+                .filter(old -> old.id().equals(next.id())).anyMatch(old -> !Objects.equals(old.score(), next.score())))
+                || !request.comments().equals(current.comments())
+                || suggestions.stream().anyMatch(next -> current.suggestions().stream()
+                        .filter(old -> old.id().equals(next.id())).anyMatch(old -> !Objects.equals(old, next)))
+                || request.feedbackConfirmed()!=current.feedbackConfirmed();
+        if(correction && !changed) throw bad("Change a score or comment before saving a correction.");
         long revision=current.version()+1; Instant now=Instant.now();
         String nextStatus=correction?"sent":request.markReviewed()?"approved":"pending_review";
         var next=new ReviewWorkspace(revision,nextStatus,current.studentName(),current.submittedAt(),current.assignmentTitle(),current.mode(),current.proctorAlertCount(),current.answers(),components,suggestions,List.copyOf(request.comments()),total,null,current.topicAnalysis(),request.feedbackConfirmed());
-        auditChanges(attemptId,teacherId,revision,current,next,now);
+        auditChanges(attemptId,teacherId,revision,current,next,now,correction?request.correctionReason().trim():null);
         if(current.version()==0) jdbc.update("insert into submission_review_workspaces(attempt_id,revision,pending_count,workspace_data,updated_at) values(?,?,?,?,?)",attemptId,revision,pending,mapper.writeValueAsString(next),Timestamp.from(now));
         else jdbc.update("update submission_review_workspaces set revision=?,pending_count=?,workspace_data=?,updated_at=? where attempt_id=?",revision,pending,mapper.writeValueAsString(next),Timestamp.from(now),attemptId);
         if(correction) result.correctPublishedScore(total,now);
         else if(request.markReviewed()) result.approve(total,now); else result.resetTeacherReview();
+        if(correction && notifications!=null) notifications.notifyResultUpdated(attemptId,revision);
+        if(correction) jdbc.update("insert into submission_review_audit(attempt_id,teacher_id,revision,target,before_value,after_value,changed_at,reason) values(?,?,?,'correction-reason',null,?,?,?)",
+                attemptId,teacherId,revision,mapper.writeValueAsString(request.correctionReason().trim()),Timestamp.from(now),request.correctionReason().trim());
         return next;
     }
 
@@ -218,18 +241,18 @@ public class ReviewWorkspaceService {
     }
     public record Verification(boolean verified,String firstIncompleteId,String message) {}
     private static boolean validScore(Component c) { return c.score()!=null && c.maxScore()!=null && c.score().signum()>=0 && c.score().compareTo(c.maxScore())<=0; }
-    private void auditChanges(long attempt,long teacher,long revision,ReviewWorkspace before,ReviewWorkspace after,Instant now) {
-        for(int i=0;i<before.components().size();i++) audit(attempt,teacher,revision,"score:"+before.components().get(i).id(),before.components().get(i).score(),after.components().get(i).score(),now);
-        audit(attempt,teacher,revision,"component-confirmations",before.components().stream().map(Component::confirmed).toList(),after.components().stream().map(Component::confirmed).toList(),now);
-        audit(attempt,teacher,revision,"feedback-confirmed",before.feedbackConfirmed(),after.feedbackConfirmed(),now);
+    private void auditChanges(long attempt,long teacher,long revision,ReviewWorkspace before,ReviewWorkspace after,Instant now,String reason) {
+        for(int i=0;i<before.components().size();i++) audit(attempt,teacher,revision,"score:"+before.components().get(i).id(),before.components().get(i).score(),after.components().get(i).score(),now,reason);
+        audit(attempt,teacher,revision,"component-confirmations",before.components().stream().map(Component::confirmed).toList(),after.components().stream().map(Component::confirmed).toList(),now,reason);
+        audit(attempt,teacher,revision,"feedback-confirmed",before.feedbackConfirmed(),after.feedbackConfirmed(),now,reason);
         var old=new HashMap<String,Comment>(); before.comments().forEach(c->old.put(c.id(),c));
-        for(var c:after.comments()) audit(attempt,teacher,revision,"comment:"+c.id(),old.remove(c.id()),c,now);
-        old.values().forEach(c->audit(attempt,teacher,revision,"comment:"+c.id(),c,null,now));
-        for(int i=0;i<before.suggestions().size();i++) audit(attempt,teacher,revision,"suggestion:"+before.suggestions().get(i).id(),before.suggestions().get(i),after.suggestions().get(i),now);
-        audit(attempt,teacher,revision,"status",before.reviewStatus(),after.reviewStatus(),now);
+        for(var c:after.comments()) audit(attempt,teacher,revision,"comment:"+c.id(),old.remove(c.id()),c,now,reason);
+        old.values().forEach(c->audit(attempt,teacher,revision,"comment:"+c.id(),c,null,now,reason));
+        for(int i=0;i<before.suggestions().size();i++) audit(attempt,teacher,revision,"suggestion:"+before.suggestions().get(i).id(),before.suggestions().get(i),after.suggestions().get(i),now,reason);
+        audit(attempt,teacher,revision,"status",before.reviewStatus(),after.reviewStatus(),now,reason);
     }
-    private void audit(long attempt,long teacher,long revision,String target,Object before,Object after,Instant now) {
-        if(!Objects.equals(before,after)) jdbc.update("insert into submission_review_audit(attempt_id,teacher_id,revision,target,before_value,after_value,changed_at) values(?,?,?,?,?,?,?)",attempt,teacher,revision,target,mapper.writeValueAsString(before),mapper.writeValueAsString(after),Timestamp.from(now));
+    private void audit(long attempt,long teacher,long revision,String target,Object before,Object after,Instant now,String reason) {
+        if(!Objects.equals(before,after)) jdbc.update("insert into submission_review_audit(attempt_id,teacher_id,revision,target,before_value,after_value,changed_at,reason) values(?,?,?,?,?,?,?,?)",attempt,teacher,revision,target,mapper.writeValueAsString(before),mapper.writeValueAsString(after),Timestamp.from(now),reason);
     }
     @Transactional(readOnly=true)
     public Map<String,Object> studentComments(long studentId,long assignmentId) {
@@ -239,6 +262,16 @@ public class ReviewWorkspaceService {
         if(saved==null) return Map.of("answers",List.of(),"comments",List.of(),"suggestions",List.of());
         return Map.of("answers",saved.answers(),"comments",saved.comments(),"suggestions",saved.suggestions().stream().filter(s->Set.of("accepted","edited").contains(s.resolution()))
                 .map(s->"edited".equals(s.resolution()) ? new Suggestion(s.id(),s.topic(),"",s.editedText(),s.sentenceId(),s.resolution(),s.editedText()) : s).toList());
+    }
+    @Transactional(readOnly=true)
+    public ReviewAuditResponse audit(long teacherId,long classId,long assignmentId,long attemptId) {
+        require(teacherId,classId,assignmentId,attemptId);
+        var rows=jdbc.query("select id,revision,target,before_value,after_value,changed_at,teacher_id,reason from submission_review_audit where attempt_id=? order by revision,id",
+                (rs,n)->new ReviewAuditResponse.Entry(rs.getLong("id"),rs.getLong("revision"),rs.getString("target"),
+                        rs.getString("before_value")==null?null:mapper.readTree(rs.getString("before_value")),
+                        rs.getString("after_value")==null?null:mapper.readTree(rs.getString("after_value")),
+                        rs.getTimestamp("changed_at").toInstant(),rs.getLong("teacher_id"),rs.getString("reason")),attemptId);
+        return new ReviewAuditResponse(rows);
     }
     private AttemptEntity require(long teacher,long classId,long assignment,long attemptId) {
         if(!submissions.ownsAssignment(teacher,classId,assignment)) throw notFound();

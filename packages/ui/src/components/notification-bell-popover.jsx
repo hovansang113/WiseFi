@@ -29,6 +29,7 @@ function BellSvg({ active }) {
 function EventTypeBadge({ type }) {
   switch (type) {
     case NOTIFICATION_TYPES.RESULTS_READY:
+    case NOTIFICATION_TYPES.RESULT_UPDATED:
       return (
         <span
           className="absolute -bottom-0.5 -right-0.5 flex size-[22px] items-center justify-center rounded-full bg-[#16a34a] text-white ring-2 ring-[var(--color-bg-surface)] dark:ring-[#242526]"
@@ -99,7 +100,7 @@ function EventTypeBadge({ type }) {
 function AvatarTone({ item }) {
   const initials = extractActorInitials(item)
   const palette =
-    item?.type === NOTIFICATION_TYPES.RESULTS_READY
+    item?.type === NOTIFICATION_TYPES.RESULTS_READY || item?.type === NOTIFICATION_TYPES.RESULT_UPDATED
       ? 'bg-gradient-to-br from-[#dcfce7] to-[#bbf7d0] text-[#166534]'
       : item?.type === NOTIFICATION_TYPES.DEADLINE_REMINDER
         ? 'bg-gradient-to-br from-[#fef3c7] to-[#fde68a] text-[#92400e]'

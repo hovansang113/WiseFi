@@ -115,7 +115,9 @@ class ReviewWorkspaceServiceTests {
 
     @Test void correctionAfterReleaseKeepsSentStatusAndUpdatesScore() {
         result.release(Instant.now());
-        var corrected=service.correctAfterRelease(1,2,3,4,request(1,new BigDecimal("8.5"),List.of(),false));
+        var correction = new SaveReviewWorkspaceRequest(1, Map.of("q1:criterion:0", new BigDecimal("8.5")),
+                List.of(), List.of(), false, Set.of("q1:criterion:0"), true, "Corrected the score after review.");
+        var corrected=service.correctAfterRelease(1,2,3,4,correction);
         assertEquals("sent",corrected.reviewStatus());
         assertEquals("sent",result.getReviewStatus());
         assertEquals(new BigDecimal("8.500"),result.getTeacherScore());

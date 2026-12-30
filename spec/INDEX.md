@@ -7,3 +7,4 @@
 - [Teacher management of issued assignments](features/teacher-assignment-management.md)
 - [Teacher AI submission review](features/teacher-ai-submission-review.md)
 - [Verified score and feedback release](features/verified-score-feedback-release.md)
+- [Bulk text submissions and post-release score edits](features/bulk-text-submissions-score-edits.md)

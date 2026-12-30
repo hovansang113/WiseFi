@@ -3,6 +3,7 @@ package com.wisefi.api.submission.controller;
 import java.util.Map;
 import com.wisefi.api.submission.service.ReviewWorkspaceService;
 import com.wisefi.api.submission.dto.response.ReviewWorkspace;
+import com.wisefi.api.submission.dto.response.ReviewAuditResponse;
 import com.wisefi.api.submission.dto.request.SaveReviewWorkspaceRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.*;
@@ -30,6 +31,11 @@ public class ReviewWorkspaceController {
     public ResponseEntity<ReviewWorkspace> correct(@PathVariable long classId,@PathVariable long assignmentId,
             @PathVariable long attemptId,@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SaveReviewWorkspaceRequest body) {
         return response(service.correctAfterRelease(identity(jwt,"teacher"),classId,assignmentId,attemptId,body));
+    }
+    @GetMapping(PATH + "/audit")
+    public ResponseEntity<ReviewAuditResponse> audit(@PathVariable long classId,@PathVariable long assignmentId,
+            @PathVariable long attemptId,@AuthenticationPrincipal Jwt jwt) {
+        return response(service.audit(identity(jwt,"teacher"),classId,assignmentId,attemptId));
     }
     @GetMapping("/api/student/assignments/{assignmentId}/review-comments")
     public ResponseEntity<Map<String,Object>> comments(@PathVariable long assignmentId,@AuthenticationPrincipal Jwt jwt) {
