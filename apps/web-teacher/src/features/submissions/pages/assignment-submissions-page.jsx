@@ -4,7 +4,6 @@ import { WiseFiBadge, WiseFiButton } from '../../dashboard/components/wisefi-pri
 import { submissionsApi } from '../api/submissions-api.js'
 import { ExamReviewPanel } from '../components/exam-review-panel.jsx'
 import { ExportScoresModal } from '../../progress/components/export-scores-modal.jsx'
-import { AdditionalTextUploadDialog } from '../components/additional-text-upload-dialog.jsx'
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'Tất cả', countKey: 'all' },
@@ -73,7 +72,6 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
   const [publishError, setPublishError] = useState(false)
   const [publishResult, setPublishResult] = useState(null)
   const [exportOpen, setExportOpen] = useState(false)
-  const [uploadOpen, setUploadOpen] = useState(false)
 
   function refreshSubmissions() {
     setReloadTick((value) => value + 1)
@@ -217,7 +215,6 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
             {assignment.title}
           </h1>
           <div className="flex flex-wrap items-center gap-2">
-            {assignment.mode === 'exam' && <WiseFiButton variant="outline" onClick={() => setUploadOpen(true)}>Upload Additional Text Submissions</WiseFiButton>}
             <WiseFiBadge tone="green">
               Đã nộp {assignment.submittedCount}/{assignment.studentCount}
             </WiseFiBadge>
@@ -301,7 +298,6 @@ export function AssignmentSubmissionsPage({ classId, assignmentId, onBack, onAss
         assignmentId={assignmentId}
         onClose={() => setExportOpen(false)}
       />
-      {uploadOpen && <AdditionalTextUploadDialog classId={classId} assignmentId={assignmentId} onClose={() => setUploadOpen(false)} onComplete={refreshSubmissions} />}
     </div>
   )
 }

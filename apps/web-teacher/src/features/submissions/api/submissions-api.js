@@ -1,15 +1,7 @@
 import { teacherRequest } from '../../../app/api/teacher-request.js'
 
 const submissionPath = (classId, assignmentId) => `classes/${classId}/assignments/${assignmentId}/submissions`
-const assignmentPath = (classId, assignmentId) => `classes/${classId}/assignments/${assignmentId}`
-
 export const submissionsApi = {
-  getAdditionalSubmissionStudents: (classId, assignmentId, signal) =>
-    teacherRequest(`${assignmentPath(classId, assignmentId)}/additional-submissions/students`, { signal }),
-  validateAdditionalSubmissions: (classId, assignmentId, formData) =>
-    teacherRequest(`${assignmentPath(classId, assignmentId)}/additional-submissions/validate`, { method: 'POST', body: formData }),
-  uploadAdditionalSubmissions: (classId, assignmentId, formData) =>
-    teacherRequest(`${assignmentPath(classId, assignmentId)}/additional-submissions`, { method: 'POST', body: formData }),
   getWorkspace: (classId, assignmentId, attemptId, signal) =>
     teacherRequest(`${submissionPath(classId, assignmentId)}/${attemptId}/workspace`, { signal }),
   saveWorkspace: (classId, assignmentId, attemptId, body) =>
