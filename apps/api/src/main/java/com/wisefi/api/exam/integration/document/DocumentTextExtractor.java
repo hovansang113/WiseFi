@@ -2,6 +2,8 @@ package com.wisefi.api.exam.integration.document;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 import org.apache.pdfbox.Loader;
@@ -21,6 +23,10 @@ public class DocumentTextExtractor {
 	private static final int MAX_PDF_PAGES = 100;
 
 	public Document extract(MultipartFile file) {
+		return extract(file, false);
+	}
+
+	public Document extract(MultipartFile file, boolean allowPlainText) {
 		if (file.isEmpty()) {
 			throw unreadable("Tệp tải lên đang trống.");
 		}
@@ -29,12 +35,14 @@ public class DocumentTextExtractor {
 		String extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
 		String text;
 		try {
-			text = switch (extension) {
+			text = allowPlainText && extension.equals("txt")
+					? StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(file.getBytes())).toString().replaceFirst("^\uFEFF", "")
+					: switch (extension) {
 				case "pdf" -> pdfText(file);
 				case "docx" -> docxText(file);
 				case "doc" -> docText(file);
-				default -> throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-						"Chỉ hỗ trợ tệp PDF, DOCX và DOC.");
+				default -> throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, allowPlainText
+						? "Chỉ hỗ trợ tệp PDF, DOCX, DOC và TXT." : "Chỉ hỗ trợ tệp PDF, DOCX và DOC.");
 			};
 		} catch (DocumentTooLong exception) {
 			throw tooLong();

@@ -13,6 +13,9 @@ public interface WritingCriterionRepository extends JpaRepository<WritingCriteri
 
 	Optional<WritingCriterionEntity> findByIdAndTeacherId(long id, long teacherId);
 
+	@Query("select c.description from WritingCriterionEntity c where c.teacherId = :teacherId and c.description in :descriptions")
+	List<String> findExistingDescriptions(long teacherId, List<String> descriptions);
+
 	@Modifying
 	@Query("delete from WritingCriterionEntity c where c.id = :id and c.teacherId = :teacherId")
 	int deleteOwned(long id, long teacherId);

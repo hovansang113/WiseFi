@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { WiseFiButton } from '../../dashboard/components/wisefi-primitives.jsx'
 import { writingCriteriaApi } from '../api/writing-criteria-api.js'
+import { WritingCriteriaImport } from '../components/writing-criteria-import.jsx'
 import { useWritingCriteria } from '../hooks/use-writing-criteria.js'
 import './teacher-exam-page.css'
 
@@ -91,6 +92,7 @@ export function WritingCriteriaPage() {
         {notice && <p className="exam-notice exam-notice--success" role="status">{notice}</p>}
         {actionError && <p className="exam-notice exam-notice--error" role="alert">{actionError}</p>}
       </form>
+      <WritingCriteriaImport onImported={library.reload} />
       <section className="exam-panel exam-stack" aria-labelledby="saved-writing-criteria">
         <h2 id="saved-writing-criteria">Tiêu chí đã lưu</h2>
         {library.loading && <p className="exam-muted" role="status">Đang tải tiêu chí…</p>}

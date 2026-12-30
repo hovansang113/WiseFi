@@ -161,6 +161,67 @@ class ExamListeningGenerationIntegrationTests {
 	}
 
 	@Test
+	void previewsDocxAndImportsReviewedCriteriaOnlyIntoTheTeachersLibrary() throws Exception {
+		var owner = registration.register(new RegisterRequest("Import Teacher", "criteria-import@example.test",
+				"example test passphrase"));
+		var other = registration.register(new RegisterRequest("Other Teacher", "criteria-import-other@example.test",
+				"example test passphrase"));
+		String teacher = teacherAuthorization(owner.id());
+		String otherTeacher = teacherAuthorization(other.id());
+		createCriterion(teacher, "Use correct verb tenses.");
+		createCriterion(otherTeacher, "Use clear topic sentences.");
+
+		var file = wordDocument("criteria.docx", "1. Use correct verb tenses.", "", "• Write clear topic sentences.");
+		mvc.perform(multipart(CRITERIA_PATH + "/import/preview").file(file).header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+				.andExpect(jsonPath("$[0]").value("Use correct verb tenses."))
+				.andExpect(jsonPath("$[1]").value("Write clear topic sentences."));
+		mvc.perform(get(CRITERIA_PATH).header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+
+		String edited = """
+				{"criteria":[{"description":"Use correct verb tenses."},
+				             {"description":"  Use clear topic sentences.  "},
+				             {"description":"Use clear topic sentences."}]}
+				""";
+		mvc.perform(post(CRITERIA_PATH + "/import").header(HttpHeaders.AUTHORIZATION, teacher)
+				.contentType(MediaType.APPLICATION_JSON).content(edited))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.added").value(1)).andExpect(jsonPath("$.skipped").value(2));
+		mvc.perform(post(CRITERIA_PATH + "/import").header(HttpHeaders.AUTHORIZATION, teacher)
+				.contentType(MediaType.APPLICATION_JSON).content(edited))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.added").value(0)).andExpect(jsonPath("$.skipped").value(3));
+		mvc.perform(get(CRITERIA_PATH).header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+				.andExpect(jsonPath("$[0].description").value("Use clear topic sentences."));
+		mvc.perform(get(CRITERIA_PATH).header(HttpHeaders.AUTHORIZATION, otherTeacher))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+		verifyNoInteractions(client);
+	}
+
+	@Test
+	void acceptsUtf8TextAndRejectsInvalidImportsBeforeSaving() throws Exception {
+		var owner = registration.register(new RegisterRequest("Import Teacher", "criteria-import-invalid@example.test",
+				"example test passphrase"));
+		String teacher = teacherAuthorization(owner.id());
+		var text = new MockMultipartFile("file", "criteria.txt", "text/plain",
+				"\uFEFF- Dùng đúng thì.\r\n2) Viết đúng chính tả.".getBytes(StandardCharsets.UTF_8));
+		mvc.perform(multipart(CRITERIA_PATH + "/import/preview").file(text).header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0]").value("Dùng đúng thì."))
+				.andExpect(jsonPath("$[1]").value("Viết đúng chính tả."));
+		mvc.perform(multipart(CRITERIA_PATH + "/import/preview").file(text)).andExpect(status().isUnauthorized());
+
+		var unsupported = new MockMultipartFile("file", "criteria.csv", "text/csv", new byte[] {'a'});
+		mvc.perform(multipart(CRITERIA_PATH + "/import/preview").file(unsupported).header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isUnsupportedMediaType());
+		String badBatch = new ObjectMapper().writeValueAsString(Map.of("criteria", java.util.List.of(
+				Map.of("description", "Valid criterion."), Map.of("description", "x".repeat(241)))));
+		mvc.perform(post(CRITERIA_PATH + "/import").header(HttpHeaders.AUTHORIZATION, teacher)
+				.contentType(MediaType.APPLICATION_JSON).content(badBatch)).andExpect(status().isBadRequest());
+		mvc.perform(get(CRITERIA_PATH).header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+	}
+
+	@Test
 	void allowsTheConfiguredWebOriginToDeleteCriteria() throws Exception {
 		mvc.perform(options(CRITERIA_PATH + "/1")
 				.header(HttpHeaders.ORIGIN, "https://wisefi.example.test")
@@ -194,12 +255,18 @@ class ExamListeningGenerationIntegrationTests {
 	}
 
 	private static MockMultipartFile sourceDocument() throws Exception {
+		return wordDocument("lesson.docx", "The school opens at seven.");
+	}
+
+	private static MockMultipartFile wordDocument(String fileName, String... lines) throws Exception {
 		var bytes = new ByteArrayOutputStream();
 		try (var document = new XWPFDocument()) {
-			document.createParagraph().createRun().setText("The school opens at seven.");
+			for (String line : lines) {
+				document.createParagraph().createRun().setText(line);
+			}
 			document.write(bytes);
 		}
-		return new MockMultipartFile("file", "lesson.docx",
+		return new MockMultipartFile("file", fileName,
 				"application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes.toByteArray());
 	}
 }
