@@ -8,7 +8,9 @@ import java.time.Instant;
 import java.util.*;
 import com.wisefi.api.attempt.entity.*;
 import com.wisefi.api.attempt.repository.*;
+import com.wisefi.api.assignment.entity.AssignmentEntity;
 import com.wisefi.api.assignment.repository.AssignmentRepository;
+import com.wisefi.api.exam.entity.ExamVersionEntity;
 import com.wisefi.api.exam.repository.ExamVersionRepository;
 import com.wisefi.api.grading.service.AutomaticResultView;
 import com.wisefi.api.submission.repository.TeacherSubmissionRepository;
@@ -32,21 +34,28 @@ class ReviewWorkspaceServiceTests {
         submissions=mock(TeacherSubmissionRepository.class);
         var attempts=mock(AttemptRepository.class); var results=mock(AttemptResultRepository.class);
         jdbc=mock(JdbcTemplate.class); var attempt=mock(AttemptEntity.class);
+        var assignments=mock(AssignmentRepository.class); var assignment=mock(AssignmentEntity.class);
+        var versions=mock(ExamVersionRepository.class); var exam=mock(ExamVersionEntity.class);
         when(submissions.ownsAssignment(1,2,3)).thenReturn(true);
         when(attempt.getAssignmentId()).thenReturn(3L);when(attempt.isFinalized()).thenReturn(true);
+        when(assignment.getExamVersionId()).thenReturn(30L);
+        when(assignments.findById(3L)).thenReturn(Optional.of(assignment));
+        when(versions.findById(30L)).thenReturn(Optional.of(exam));
+        when(exam.getQuestions()).thenReturn("[{\"id\":\"q1\",\"type\":\"ESSAY\",\"prompt\":\"Prompt\",\"topic\":\"Writing\"}]");
+        when(exam.getExamLayout()).thenReturn(null);
         when(attempts.findById(4L)).thenReturn(Optional.of(attempt));
         result=new AttemptResultEntity(4,BigDecimal.ZERO,0,0,0,"{}",Instant.now(),false);result.prepareForReview(null);
         when(results.findById(4L)).thenReturn(Optional.of(result));when(results.findByIdWithLock(4L)).thenReturn(Optional.of(result));
         workspace=new ReviewWorkspace(1,"pending_review","Student",Instant.now(),"Exam","exam",0,
             List.of(new Answer("q1","Prompt","Hello.",List.of(new Sentence("q1:1",1,"Hello.")))),
-            List.of(new Component("criterion","Content",BigDecimal.TEN,null,null,true)),
+            List.of(new Component("q1:criterion:0","Content",BigDecimal.TEN,null,null,true)),
             List.of(),List.of(),null,null,List.of());
         when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<ReviewWorkspace>>any(),eq(4L)))
             .thenAnswer(invocation->List.of(workspace));
-        service=new ReviewWorkspaceService(submissions,attempts,results,mock(AssignmentRepository.class),mock(ExamVersionRepository.class),mock(UserRepository.class),mock(AutomaticResultView.class),jdbc,JsonMapper.builder().findAndAddModules().build());
+        service=new ReviewWorkspaceService(submissions,attempts,results,assignments,versions,mock(UserRepository.class),mock(AutomaticResultView.class),jdbc,JsonMapper.builder().findAndAddModules().build());
     }
     private SaveReviewWorkspaceRequest request(long version,BigDecimal score,List<Comment> comments,boolean reviewed) {
-        return new SaveReviewWorkspaceRequest(version,Map.of("criterion",score),comments,List.of(),reviewed,Set.of("criterion"),true);
+        return new SaveReviewWorkspaceRequest(version,Map.of("q1:criterion:0",score),comments,List.of(),reviewed,Set.of("q1:criterion:0"),true);
     }
     @Test void rejectsOtherTeachersBeforeReadingContent() {
         assertThrows(ResponseStatusException.class,()->service.get(8,2,3,4));
@@ -82,7 +91,7 @@ class ReviewWorkspaceServiceTests {
             .thenReturn(List.of(VerifiedReleaseFixtures.pendingFeedback()));
         var missingScore=service.verifyForRelease(1,2,3,4);
         assertFalse(missingScore.verified());
-        assertEquals("criterion",missingScore.firstIncompleteId());
+        assertEquals("q1:criterion:0",missingScore.firstIncompleteId());
         var feedback=service.verifyForRelease(1,2,3,4);
         assertFalse(feedback.verified());
         assertEquals("suggestion:ai-1",feedback.firstIncompleteId());
@@ -116,7 +125,7 @@ class ReviewWorkspaceServiceTests {
     @Test void correctionCannotClearPublishedScoreWithMissingComponentValue() {
         result.approve(new BigDecimal("8.5"),Instant.now());
         result.release(Instant.now());
-        var body=new SaveReviewWorkspaceRequest(1,Collections.singletonMap("criterion",null),List.of(),List.of(),false,Set.of("criterion"),true);
+        var body=new SaveReviewWorkspaceRequest(1,Collections.singletonMap("q1:criterion:0",null),List.of(),List.of(),false,Set.of("q1:criterion:0"),true);
         assertEquals(400,assertThrows(ResponseStatusException.class,()->service.correctAfterRelease(1,2,3,4,body)).getStatusCode().value());
         assertEquals(new BigDecimal("8.5"),result.getTeacherScore());
         assertEquals("sent",result.getReviewStatus());
