@@ -20,6 +20,13 @@ public interface AttemptRepository extends JpaRepository<AttemptEntity, Long> {
 
 	Optional<AttemptEntity> findByAssignmentIdAndStudentId(long assignmentId, long studentId);
 
+	@Query("""
+			select a.id from AttemptEntity a
+			where a.assignmentId = :assignmentId and a.status in ('submitted', 'timed_out')
+			order by a.id
+			""")
+	List<Long> findSubmittedAttemptIdsByAssignmentId(@Param("assignmentId") long assignmentId);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select a from AttemptEntity a where a.assignmentId = :assignmentId and a.studentId = :studentId")
 	Optional<AttemptEntity> findWithLockByAssignmentIdAndStudentId(

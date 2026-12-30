@@ -86,16 +86,17 @@ public class TeacherSubmissionController {
 	}
 
 	@PostMapping("/{classId}/assignments/{assignmentId}/submissions/{attemptId}/release")
-	public Map<String, String> release(@PathVariable long classId, @PathVariable long assignmentId,
+	public ResponseEntity<TeacherExamReviewService.ReleaseResult> release(@PathVariable long classId, @PathVariable long assignmentId,
 			@PathVariable long attemptId, @AuthenticationPrincipal Jwt jwt) {
-		examReviews.release(requireTeacherId(jwt), classId, assignmentId, attemptId);
-		return Map.of("reviewStatus", "sent");
+		var result = examReviews.release(requireTeacherId(jwt), classId, assignmentId, attemptId);
+		return ResponseEntity.status(result.released() ? HttpStatus.OK : HttpStatus.CONFLICT).body(result);
 	}
 
 	@PostMapping("/{classId}/assignments/{assignmentId}/submissions/release")
 	public Map<String, Integer> releaseApproved(@PathVariable long classId, @PathVariable long assignmentId,
 			@AuthenticationPrincipal Jwt jwt) {
-		return Map.of("releasedCount", examReviews.releaseApproved(requireTeacherId(jwt), classId, assignmentId));
+		var result = examReviews.releaseApproved(requireTeacherId(jwt), classId, assignmentId);
+		return Map.of("releasedCount", result.releasedCount(), "skippedCount", result.skippedCount());
 	}
 
 	private static long requireTeacherId(Jwt jwt) {

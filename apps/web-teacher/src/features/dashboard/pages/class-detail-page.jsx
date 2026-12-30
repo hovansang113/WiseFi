@@ -36,7 +36,7 @@ function getActionProps(assignment) {
     case 'in_progress':
       return { variant: 'soft', label: 'Xem bài nộp →' }
     case 'pending_review':
-      return { variant: 'primary', label: 'Xem kết quả →' }
+      return { variant: 'primary', label: 'Review bài nộp →' }
     case 'graded':
       return { variant: 'outline', label: 'Xem bài nộp →' }
     default:
@@ -361,6 +361,7 @@ export function ClassDetailPage({
           assignment={selectedAssignment}
           assignments={assignments}
           onSelectAssignment={setAssignmentId}
+          onOpenReview={() => onOpenAssignmentSubmissions?.(selectedAssignment.id)}
         />
       ) : (
         <section className="flex flex-col gap-3" aria-label="Danh sách bài thi và bài tập">
@@ -386,6 +387,10 @@ export function ClassDetailPage({
 
                 <WiseFiButton variant={action.variant} className="shrink-0 self-start sm:self-auto"
                   onClick={() => {
+                    if (assignment.status === 'pending_review') {
+                      onOpenAssignmentSubmissions?.(assignment.id, { status: 'pending_review' })
+                      return
+                    }
                     setAssignmentId(assignment.id)
                     onSelectTab('grading')
                   }}>

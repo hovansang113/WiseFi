@@ -26,6 +26,11 @@ public class ReviewWorkspaceController {
             @PathVariable long attemptId,@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SaveReviewWorkspaceRequest body) {
         return response(service.save(identity(jwt,"teacher"),classId,assignmentId,attemptId,body));
     }
+    @PutMapping(PATH + "/correction")
+    public ResponseEntity<ReviewWorkspace> correct(@PathVariable long classId,@PathVariable long assignmentId,
+            @PathVariable long attemptId,@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SaveReviewWorkspaceRequest body) {
+        return response(service.correctAfterRelease(identity(jwt,"teacher"),classId,assignmentId,attemptId,body));
+    }
     @GetMapping("/api/student/assignments/{assignmentId}/review-comments")
     public ResponseEntity<Map<String,Object>> comments(@PathVariable long assignmentId,@AuthenticationPrincipal Jwt jwt) {
         return response(service.studentComments(identity(jwt,"student"),assignmentId));

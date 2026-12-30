@@ -110,35 +110,49 @@ public class TeacherExamReviewService {
 		result.approve(score, Instant.now());
 	}
 
+	private ReviewWorkspaceService reviewWorkspaces;
+	@org.springframework.beans.factory.annotation.Autowired
+	void setReviewWorkspaces(ReviewWorkspaceService service) { this.reviewWorkspaces = service; }
+
 	@Transactional
-	public void release(long teacherId, long classId, long assignmentId, long attemptId) {
+	public ReleaseResult release(long teacherId, long classId, long assignmentId, long attemptId) {
 		requireExam(teacherId, classId, assignmentId);
 		requireSubmittedAttempt(assignmentId, attemptId);
-		var result = results.findByIdWithLock(attemptId)
-				.orElseThrow(() -> conflict("Approve the score before publishing it."));
-		if ("sent".equals(result.getReviewStatus())) {
-			return;
-		}
-		if (!"approved".equals(result.getReviewStatus()) || result.getTeacherScore() == null) {
-			throw conflict("Approve the score before publishing it.");
-		}
+		var result = results.findByIdWithLock(attemptId).orElseThrow(() -> conflict("Grading result is missing."));
+		if ("sent".equals(result.getReviewStatus())) return new ReleaseResult(true, "sent", null, null);
+		var verification = reviewWorkspaces.verifyForRelease(teacherId, classId, assignmentId, attemptId);
+		if (!verification.verified()) return new ReleaseResult(false, result.getReviewStatus(), verification.firstIncompleteId(), verification.message());
+		var workspace = reviewWorkspaces.get(teacherId, classId, assignmentId, attemptId);
 		result.release(Instant.now());
-		if (notifications != null) {
-			notifications.notifyResultsReadyForAttempts(assignmentId, List.of(attemptId));
-		}
+		result.correctPublishedScore(workspace.totalScore(), Instant.now());
+		if (notifications != null) notifications.notifyResultsReadyForAttempts(assignmentId, List.of(attemptId));
+		return new ReleaseResult(true, "sent", null, null);
 	}
 
 	@Transactional
-	public int releaseApproved(long teacherId, long classId, long assignmentId) {
+	public BatchReleaseResult releaseApproved(long teacherId, long classId, long assignmentId) {
 		requireExam(teacherId, classId, assignmentId);
-		List<Long> approvedAttemptIds = results.findApprovedAttemptIdsForAssignment(assignmentId);
-		int releasedCount = results.releaseApprovedResults(assignmentId, Instant.now());
-		if (releasedCount > 0 && notifications != null && !approvedAttemptIds.isEmpty()) {
-			notifications.notifyResultsReadyForAttempts(assignmentId, approvedAttemptIds);
+		int releasedCount=0;
+		int skippedCount=0;
+		var newlyReleased=new ArrayList<Long>();
+		for(long attemptId:attempts.findSubmittedAttemptIdsByAssignmentId(assignmentId)) {
+			var result=results.findByIdWithLock(attemptId).orElse(null);
+			if(result==null) { skippedCount++; continue; }
+			if("sent".equals(result.getReviewStatus())) continue;
+			if(!"ready".equals(result.getGradingStatus()) || reviewWorkspaces==null) { skippedCount++; continue; }
+			var verification=reviewWorkspaces.verifyForRelease(teacherId,classId,assignmentId,attemptId);
+			if(!verification.verified()) { if("approved".equals(result.getReviewStatus())) result.resetTeacherReview(); skippedCount++; continue; }
+			var workspace=reviewWorkspaces.get(teacherId,classId,assignmentId,attemptId);
+			result.release(Instant.now());
+			result.correctPublishedScore(workspace.totalScore(),Instant.now());
+			releasedCount++;
+			newlyReleased.add(attemptId);
 		}
-		return releasedCount;
+		if(releasedCount>0 && notifications!=null) notifications.notifyResultsReadyForAttempts(assignmentId,newlyReleased);
+		return new BatchReleaseResult(releasedCount,skippedCount);
 	}
-
+	public record ReleaseResult(boolean released,String reviewStatus,String firstIncompleteId,String message) {}
+	public record BatchReleaseResult(int releasedCount,int skippedCount) {}
 	private void requireExam(long teacherId, long classId, long assignmentId) {
 		var assignment = requireAssignment(teacherId, classId, assignmentId);
 		if (!"exam".equals(assignment.mode())) {

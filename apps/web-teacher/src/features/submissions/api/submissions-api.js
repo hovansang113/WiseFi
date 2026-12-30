@@ -9,6 +9,10 @@ export const submissionsApi = {
     teacherRequest(`${submissionPath(classId, assignmentId)}/${attemptId}/workspace`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }),
+  correctReleasedWorkspace: (classId, assignmentId, attemptId, body) =>
+    teacherRequest(`${submissionPath(classId, assignmentId)}/${attemptId}/workspace/correction`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }),
   getClassOverview: (classId, signal) =>
     teacherRequest(`classes/${classId}/submissions/overview`, { signal }),
   getAssignmentSubmissions: (classId, assignmentId, status = 'all', signal) =>

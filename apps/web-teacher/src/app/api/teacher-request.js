@@ -33,6 +33,7 @@ export async function teacherRequest(path, options = {}, {
       const error = new Error(body?.detail || body?.message || `HTTP ${response.status}`)
       error.status = response.status
       error.invalidFields = body?.invalidFields
+      error.firstIncompleteId = body?.firstIncompleteId
       throw error
     }
     if (response.status === 204 || responseType === 'none') return null

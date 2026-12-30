@@ -7,6 +7,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -324,16 +325,25 @@ class ExamSubmissionIntegrationTests {
 				.andExpect(jsonPath("$.publishedScore").doesNotExist())
 				.andExpect(jsonPath("$.automaticResult").doesNotExist())
 				.andExpect(jsonPath("$.correctAnswers").doesNotExist());
+		String workspaceJson = mvc.perform(get(review + "/workspace").header(HttpHeaders.AUTHORIZATION, teacher))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String verifiedBody = verifiedWorkspaceBody(workspaceJson, new BigDecimal("7.5"), "[]", true);
+		var savedVerifiedWorkspace = mvc.perform(put(review + "/workspace").header(HttpHeaders.AUTHORIZATION, teacher)
+				.contentType(MediaType.APPLICATION_JSON).content(verifiedBody)).andReturn();
+		assertEquals(200, savedVerifiedWorkspace.getResponse().getStatus(), savedVerifiedWorkspace.getResponse().getContentAsString());
+		BigDecimal workspaceTotal = new BigDecimal(JsonPath.read(savedVerifiedWorkspace.getResponse().getContentAsString(), "$.totalScore").toString());
+		BigDecimal publishedScore = workspaceTotal.setScale(1, RoundingMode.HALF_UP);
 		mvc.perform(post(teacherAssignment + "/submissions/release").header(HttpHeaders.AUTHORIZATION, teacher))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.releasedCount").value(1));
+				.andExpect(jsonPath("$.releasedCount").value(1))
+				.andExpect(jsonPath("$.skippedCount").value(0));
 		mvc.perform(post(review + "/release").header(HttpHeaders.AUTHORIZATION, teacher))
 				.andExpect(status().isOk());
 		mvc.perform(get(assignment + "/submission").header(HttpHeaders.AUTHORIZATION, student))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.submissionState").value("results_available"))
 				.andExpect(jsonPath("$.teacherApproved").value(true))
-				.andExpect(jsonPath("$.publishedScore").value(7.5))
+				.andExpect(jsonPath("$.publishedScore").value(publishedScore.doubleValue()))
 				.andExpect(jsonPath("$.automaticResult.score").doesNotExist())
 				.andExpect(jsonPath("$.correctAnswers.q1").value("A"))
 				.andExpect(jsonPath("$.correctAnswers.q2").doesNotExist())
@@ -342,12 +352,12 @@ class ExamSubmissionIntegrationTests {
 		mvc.perform(get("/api/student/dashboard").header(HttpHeaders.AUTHORIZATION, student))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.recentAssignments[0].status").value("results_available"))
-				.andExpect(jsonPath("$.recentAssignments[0].score").value(7.5));
+				.andExpect(jsonPath("$.recentAssignments[0].score").value(publishedScore.doubleValue()));
 		mvc.perform(get(teacherResults).header(HttpHeaders.AUTHORIZATION, teacher))
 				.andExpect(status().isOk())
 				.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
 				.andExpect(jsonPath("$[0].studentName").value("HS feedback"))
-				.andExpect(jsonPath("$[0].publishedScore").value(7.5))
+				.andExpect(jsonPath("$[0].publishedScore").value(workspaceTotal.doubleValue()))
 				.andExpect(jsonPath("$[0].automaticResult.details.topics[0].incorrect").value(1))
 				.andExpect(jsonPath("$[0].automaticResult.feedback[0].recommendation").value("Làm thêm bài chia động từ."));
 		mvc.perform(get(teacherResults).header(HttpHeaders.AUTHORIZATION, "Bearer " + other.teacherToken()))
@@ -578,14 +588,14 @@ class ExamSubmissionIntegrationTests {
 				""")).andExpect(status().isOk());
 		long attempt=attempts.findByAssignmentIdAndStudentId(setup.assignmentId(),setup.studentId()).orElseThrow().getId();
 		String review="/api/teacher/classes/"+setup.classroomId()+"/assignments/"+setup.assignmentId()+"/submissions/"+attempt;
-		mvc.perform(get(review+"/workspace").header(HttpHeaders.AUTHORIZATION,teacher)).andExpect(status().isOk())
+		String initialWorkspace=mvc.perform(get(review+"/workspace").header(HttpHeaders.AUTHORIZATION,teacher)).andExpect(status().isOk())
 				.andExpect(jsonPath("$.answers[1].sentences[0].id").value("q2:1"))
-				.andExpect(jsonPath("$.components[1].aiScore").doesNotExist());
-		String body="""
-				{"version":0,"scores":{"q2:criterion:0":5},"comments":[{"id":"comment1","sentenceId":"q2:1","text":"Good example."}],"suggestions":[],"markReviewed":true}
-				""";
-		mvc.perform(put(review+"/workspace").header(HttpHeaders.AUTHORIZATION,teacher).contentType(MediaType.APPLICATION_JSON).content(body))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.reviewStatus").value("approved")).andExpect(jsonPath("$.totalScore").value(8.333));
+				.andExpect(jsonPath("$.components[1].aiScore").doesNotExist()).andReturn().getResponse().getContentAsString();
+		String body=verifiedWorkspaceBody(initialWorkspace,new BigDecimal("8.333"),"[{\"id\":\"comment1\",\"sentenceId\":\"q2:1\",\"text\":\"Good example.\"}]",true);
+		var savedWorkspace=mvc.perform(put(review+"/workspace").header(HttpHeaders.AUTHORIZATION,teacher).contentType(MediaType.APPLICATION_JSON).content(body)).andReturn();
+		assertEquals(200,savedWorkspace.getResponse().getStatus(),savedWorkspace.getResponse().getContentAsString());
+		assertEquals("approved",JsonPath.read(savedWorkspace.getResponse().getContentAsString(),"$.reviewStatus"));
+		assertEquals(8.333,((Number)JsonPath.read(savedWorkspace.getResponse().getContentAsString(),"$.totalScore")).doubleValue(),0.001);
 		mvc.perform(get(assignment+"/review-comments").header(HttpHeaders.AUTHORIZATION,student)).andExpect(status().isNotFound());
 		mvc.perform(put(review+"/workspace").header(HttpHeaders.AUTHORIZATION,teacher).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
 		mvc.perform(put(review+"/approval").header(HttpHeaders.AUTHORIZATION,teacher).contentType(MediaType.APPLICATION_JSON).content("{\"score\":10}")).andExpect(status().isConflict());
@@ -593,7 +603,62 @@ class ExamSubmissionIntegrationTests {
 		mvc.perform(get(assignment+"/review-comments").header(HttpHeaders.AUTHORIZATION,student)).andExpect(status().isOk())
 				.andExpect(jsonPath("$.comments[0].text").value("Good example."));
 		Number audits=transactions.execute(tx->(Number)entityManager.createNativeQuery("select count(*) from submission_review_audit where attempt_id=:id").setParameter("id",attempt).getSingleResult());
-		assertEquals(3,audits.intValue());
+		assertEquals(5,audits.intValue());
+	}
+
+	private static String verifiedWorkspaceBody(String workspaceJson, BigDecimal desiredTotal, String commentsJson,
+			boolean markReviewed) {
+		List<Map<String, Object>> components = JsonPath.read(workspaceJson, "$.components");
+		List<Map<String, Object>> suggestions = JsonPath.read(workspaceJson, "$.suggestions");
+		BigDecimal fixedTotal = BigDecimal.ZERO;
+		BigDecimal editableMaxTotal = BigDecimal.ZERO;
+		for (var component : components) {
+			BigDecimal maximum = new BigDecimal(component.get("maxScore").toString());
+			if (Boolean.TRUE.equals(component.get("editable"))) editableMaxTotal = editableMaxTotal.add(maximum);
+			else fixedTotal = fixedTotal.add(scoreValue(component, maximum));
+		}
+		BigDecimal targetTotal = desiredTotal.min(fixedTotal.add(editableMaxTotal)).max(fixedTotal);
+		BigDecimal editableTotal = targetTotal.subtract(fixedTotal);
+		List<String> confirmedIds = new ArrayList<>();
+		StringBuilder scores = new StringBuilder("{");
+		BigDecimal allocated = BigDecimal.ZERO;
+		int editableIndex = 0;
+		int editableCount = (int) components.stream().filter(c -> Boolean.TRUE.equals(c.get("editable"))).count();
+		for (int i = 0; i < components.size(); i++) {
+			var component = components.get(i);
+			String id = component.get("id").toString();
+			BigDecimal maximum = new BigDecimal(component.get("maxScore").toString());
+			boolean editable = Boolean.TRUE.equals(component.get("editable"));
+			BigDecimal score;
+			if (!editable) score = scoreValue(component, maximum);
+			else {
+				score = editableIndex == editableCount - 1 ? editableTotal.subtract(allocated)
+						: maximum.multiply(editableTotal).divide(editableMaxTotal, 3, RoundingMode.HALF_UP);
+				allocated = allocated.add(score);
+				editableIndex++;
+			}
+			if (i > 0) scores.append(',');
+			scores.append('"').append(id).append("\":").append(score.toPlainString());
+			confirmedIds.add('"' + id + '"');
+		}
+		scores.append('}');
+		StringBuilder resolvedSuggestions = new StringBuilder("[");
+		for (int i = 0; i < suggestions.size(); i++) {
+			if (i > 0) resolvedSuggestions.append(',');
+			resolvedSuggestions.append("{\"id\":\"").append(suggestions.get(i).get("id"))
+					.append("\",\"resolution\":\"accepted\"}");
+		}
+		resolvedSuggestions.append(']');
+		return "{\"version\":" + JsonPath.read(workspaceJson, "$.version")
+				+ ",\"scores\":" + scores + ",\"comments\":" + commentsJson
+				+ ",\"suggestions\":" + resolvedSuggestions + ",\"markReviewed\":" + markReviewed
+				+ ",\"confirmedComponentIds\":[" + String.join(",", confirmedIds) + "]"
+				+ ",\"feedbackConfirmed\":" + suggestions.isEmpty() + "}";
+	}
+
+	private static BigDecimal scoreValue(Map<String, Object> component, BigDecimal fallback) {
+		Object score = component.get("score") != null ? component.get("score") : component.get("aiScore");
+		return score == null ? fallback : new BigDecimal(score.toString());
 	}
 
 	private SeededSetup seedAssignment(String tag, String mode, Integer durationSeconds) throws Exception {

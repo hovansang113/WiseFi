@@ -46,7 +46,7 @@ class ReviewWorkspaceServiceTests {
         service=new ReviewWorkspaceService(submissions,attempts,results,mock(AssignmentRepository.class),mock(ExamVersionRepository.class),mock(UserRepository.class),mock(AutomaticResultView.class),jdbc,JsonMapper.builder().findAndAddModules().build());
     }
     private SaveReviewWorkspaceRequest request(long version,BigDecimal score,List<Comment> comments,boolean reviewed) {
-        return new SaveReviewWorkspaceRequest(version,Map.of("criterion",score),comments,List.of(),reviewed);
+        return new SaveReviewWorkspaceRequest(version,Map.of("criterion",score),comments,List.of(),reviewed,Set.of("criterion"),true);
     }
     @Test void rejectsOtherTeachersBeforeReadingContent() {
         assertThrows(ResponseStatusException.class,()->service.get(8,2,3,4));
@@ -63,7 +63,7 @@ class ReviewWorkspaceServiceTests {
         var saved=service.save(1,2,3,4,request(1,new BigDecimal("8.5"),List.of(new Comment("c1","q1:1","Good sentence")),true));
         assertEquals("approved",saved.reviewStatus());assertEquals("approved",result.getReviewStatus());
         assertEquals(new BigDecimal("8.500"),saved.totalScore());assertEquals(2,saved.version());assertNull(result.getReleasedAt());
-        verify(jdbc,times(3)).update(startsWith("insert into submission_review_audit"),any(Object[].class));
+        verify(jdbc,times(5)).update(startsWith("insert into submission_review_audit"),any(Object[].class));
     }
     @Test void sentSubmissionCannotBeChanged() {
         result.release(Instant.now());
@@ -74,5 +74,51 @@ class ReviewWorkspaceServiceTests {
         var sentences=ReviewWorkspaceService.sentences("q",original);
         assertEquals(List.of("q:1","q:2"),sentences.stream().map(Sentence::id).toList());
         assertEquals(original,String.join("",sentences.stream().map(Sentence::text).toList()));
+    }
+
+    @Test void syntheticFixturesBlockFirstUnconfirmedComponentAndPendingFeedback() {
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<ReviewWorkspace>>any(),eq(4L)))
+            .thenReturn(List.of(VerifiedReleaseFixtures.unconfirmedScore()))
+            .thenReturn(List.of(VerifiedReleaseFixtures.pendingFeedback()));
+        var missingScore=service.verifyForRelease(1,2,3,4);
+        assertFalse(missingScore.verified());
+        assertEquals("criterion",missingScore.firstIncompleteId());
+        var feedback=service.verifyForRelease(1,2,3,4);
+        assertFalse(feedback.verified());
+        assertEquals("suggestion:ai-1",feedback.firstIncompleteId());
+    }
+
+    @Test void syntheticFixtureAllowsReleaseDespiteProctoringAlertsWhenVerified() {
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<ReviewWorkspace>>any(),eq(4L)))
+            .thenReturn(List.of(VerifiedReleaseFixtures.verifiedWithProctorAlert()));
+        var result=service.verifyForRelease(1,2,3,4);
+        assertTrue(result.verified());
+        assertNull(result.firstIncompleteId());
+    }
+
+    @Test void syntheticEmptyFeedbackFixtureRequiresExplicitConfirmation() {
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<ReviewWorkspace>>any(),eq(4L)))
+            .thenReturn(List.of(VerifiedReleaseFixtures.emptyFeedbackUnconfirmed()));
+        var result=service.verifyForRelease(1,2,3,4);
+        assertFalse(result.verified());
+        assertEquals("feedback-empty",result.firstIncompleteId());
+    }
+
+    @Test void correctionAfterReleaseKeepsSentStatusAndUpdatesScore() {
+        result.release(Instant.now());
+        var corrected=service.correctAfterRelease(1,2,3,4,request(1,new BigDecimal("8.5"),List.of(),false));
+        assertEquals("sent",corrected.reviewStatus());
+        assertEquals("sent",result.getReviewStatus());
+        assertEquals(new BigDecimal("8.500"),result.getTeacherScore());
+        assertNotNull(result.getReleasedAt());
+    }
+
+    @Test void correctionCannotClearPublishedScoreWithMissingComponentValue() {
+        result.approve(new BigDecimal("8.5"),Instant.now());
+        result.release(Instant.now());
+        var body=new SaveReviewWorkspaceRequest(1,Collections.singletonMap("criterion",null),List.of(),List.of(),false,Set.of("criterion"),true);
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->service.correctAfterRelease(1,2,3,4,body)).getStatusCode().value());
+        assertEquals(new BigDecimal("8.5"),result.getTeacherScore());
+        assertEquals("sent",result.getReviewStatus());
     }
 }

@@ -72,7 +72,7 @@ class TeacherSubmissionServiceTests {
 		assertEquals(18, overview.kpis().activeExamSubmittedCount());
 		assertEquals(5, overview.kpis().publishedSubmissionCount());
 		assertEquals(2, overview.assignments().size());
-		assertFalse(overview.assignments().get(0).canReleaseResults());
+		assertTrue(overview.assignments().get(0).canReleaseResults());
 		assertTrue(overview.assignments().get(1).canReleaseResults());
 		assertEquals("Rời tab 4 giây", overview.preview().rows().getFirst().proctorLabel());
 		assertEquals(new BigDecimal("8.5"), overview.preview().rows().getFirst().aiDraftScore());
@@ -80,12 +80,12 @@ class TeacherSubmissionServiceTests {
 	}
 
 	@Test
-	void canReleaseResultsAllowsPreviouslySentSubmissionsButBlocksPendingOrAiProcessing() {
+	void canReleaseResultsAllowsBatchReleaseWhileAnyUnreleasedSubmissionsRemain() {
 		assertTrue(TeacherSubmissionService.canRelease(10, 0, 0, 10));
 		assertTrue(TeacherSubmissionService.canRelease(10, 0, 0, 8));
 		assertFalse(TeacherSubmissionService.canRelease(10, 0, 0, 0));
-		assertFalse(TeacherSubmissionService.canRelease(10, 1, 0, 9));
-		assertFalse(TeacherSubmissionService.canRelease(10, 0, 1, 9));
+		assertTrue(TeacherSubmissionService.canRelease(10, 1, 0, 9));
+		assertTrue(TeacherSubmissionService.canRelease(10, 0, 1, 9));
 		assertFalse(TeacherSubmissionService.canRelease(0, 0, 0, 0));
 	}
 
