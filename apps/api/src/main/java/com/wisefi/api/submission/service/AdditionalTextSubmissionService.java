@@ -16,6 +16,7 @@ import com.wisefi.api.attempt.repository.AttemptRepository;
 import com.wisefi.api.exam.repository.ExamVersionRepository;
 import com.wisefi.api.grading.service.AutomaticGradingService;
 import com.wisefi.api.pre_exam.service.StudentPreExamService;
+import com.wisefi.api.pre_exam.service.StudentPreExamService.WordRange;
 import com.wisefi.api.submission.dto.response.AdditionalTextSubmissionResponse;
 import com.wisefi.api.submission.dto.response.AdditionalTextSubmissionResponse.Item;
 import com.wisefi.api.submission.dto.response.AdditionalTextSubmissionResponse.Student;
@@ -79,27 +80,17 @@ public class AdditionalTextSubmissionService {
 		if (!"exam".equals(assignment.getMode())) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Additional text submissions require an exam assignment.");
 		var version = versions.findById(assignment.getExamVersionId()).orElseThrow();
 		JsonNode questions = mapper.readTree(version.getQuestions());
-		JsonNode essay = null;
+		List<JsonNode> essays = new ArrayList<>();
 		if (questions.isArray()) {
 			for (JsonNode question : questions) {
-				if ("ESSAY".equalsIgnoreCase(question.path("type").asString())) {
-					if (essay != null) throw badRequest("This task has multiple essay questions; a text file cannot be mapped unambiguously.");
-					essay = question;
-				} else throw badRequest("Additional text uploads require a writing-only task.");
+				if ("ESSAY".equalsIgnoreCase(question.path("type").asString())) essays.add(question);
 			}
 		}
-		if (questions.isArray() && !questions.isEmpty() && essay == null)
-			throw badRequest("This task does not contain a writing component.");
+		JsonNode essay = essays.size() == 1 ? essays.get(0) : null;
 		String answerId = essay == null ? "__writing" : essay.path("id").asString();
-		Integer min = essay == null ? null : positiveInt(essay.path("minWords"));
-		Integer max = essay == null ? null : positiveInt(essay.path("maxWords"));
-		if (essay != null && min == null && max == null) {
-			var limits = StudentPreExamService.parseEssayWordLimitsFromPrompt(essay.path("prompt").asString(""));
-			if (limits != null) { min = limits.min(); max = limits.max(); }
-		} else if (essay == null) {
-			var limits = StudentPreExamService.parseEssayWordLimitsFromPrompt(version.getInstructions());
-			if (limits != null) { min = limits.min(); max = limits.max(); }
-		}
+		WordRange wordLimits = resolveWordLimits(essays, version.getInstructions());
+		Integer min = wordLimits.min();
+		Integer max = wordLimits.max();
 		Map<Long, String> students = jdbc.query("select u.id, u.full_name from classroom_members m join users u on u.id=m.student_id where m.classroom_id=? and u.role='student' and u.status='active'",
 			(rs, n) -> Map.entry(rs.getLong(1), rs.getString(2)), classId).stream()
 				.collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
@@ -168,15 +159,43 @@ public class AdditionalTextSubmissionService {
 		String error = studentName == null ? "Student is not an active member of this class."
 				: attempts.findByAssignmentIdAndStudentId(assignmentId, studentId).isPresent() ? "This student already has a submission for this task."
 				: text.isEmpty() ? "Submission text is empty."
+				: min != null && max != null && min > max ? "The configured writing word-count limits conflict. Update the exam instructions or Essay limits."
 				: min != null && count < min ? "Submission is below the minimum word count (" + min + ")."
 				: max != null && count > max ? "Submission exceeds the maximum word count (" + max + ")." : null;
 		return new Item(source, studentId, studentName, count, min, max, error == null, error, null);
 	}
 
-	private static Item invalidItem(String source, String error) { return new Item(source, null, null, null, null, null, false, error, null); }
-	private static org.springframework.web.server.ResponseStatusException badRequest(String message) {
-		return new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, message);
+	private static WordRange resolveWordLimits(List<JsonNode> essays, String instructions) {
+		Integer min = null;
+		Integer max = null;
+		for (JsonNode essay : essays) {
+			Integer essayMin = positiveInt(essay.path("minWords"));
+			Integer essayMax = positiveInt(essay.path("maxWords"));
+			WordRange promptLimits = StudentPreExamService.parseEssayWordLimitsFromPrompt(essay.path("prompt").asString(""));
+			if (essayMin == null && promptLimits != null) essayMin = promptLimits.min();
+			if (essayMax == null && promptLimits != null) essayMax = promptLimits.max();
+			min = stricterMinimum(min, essayMin);
+			max = stricterMaximum(max, essayMax);
+		}
+		WordRange instructionLimits = StudentPreExamService.parseEssayWordLimitsFromPrompt(instructions);
+		if (instructionLimits != null) {
+			min = stricterMinimum(min, instructionLimits.min());
+			max = stricterMaximum(max, instructionLimits.max());
+		}
+		return new WordRange(min, max);
 	}
+
+	private static Integer stricterMinimum(Integer current, Integer candidate) {
+		if (candidate == null) return current;
+		return current == null ? candidate : Math.max(current, candidate);
+	}
+
+	private static Integer stricterMaximum(Integer current, Integer candidate) {
+		if (candidate == null) return current;
+		return current == null ? candidate : Math.min(current, candidate);
+	}
+
+	private static Item invalidItem(String source, String error) { return new Item(source, null, null, null, null, null, false, error, null); }
 	private static Integer positiveInt(JsonNode value) { return value.isIntegralNumber() && value.intValue() > 0 ? value.intValue() : null; }
 	private record Candidate(Item item, String text) {}
 	private static String cell(List<String> cells, int index) { return index < cells.size() ? cells.get(index) : ""; }
